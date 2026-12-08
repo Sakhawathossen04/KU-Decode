@@ -23,19 +23,19 @@ export class TuningPanel {
 
   constructor(private scene: Phaser.Scene) {
     const width = 440;
-    const height = 436;
+    const height = 452;
     const x = GAME.WIDTH - width / 2 - 14;
-    const y = 62 + height / 2;
+    const y = 58 + height / 2;
 
     const bg = scene.add
       .rectangle(0, 0, width, height, 0x0b1220, 0.94)
       .setStrokeStyle(2, 0x4de8b4, 0.75);
 
-    this.text = scene.add.text(-width / 2 + 16, -height / 2 + 12, '', {
+    this.text = scene.add.text(-width / 2 + 16, -height / 2 + 10, '', {
       fontFamily: GAME.MONO,
-      fontSize: '12px',
+      fontSize: '11px',
       color: '#e8f1ff',
-      lineSpacing: 3,
+      lineSpacing: 2,
     });
 
     this.container = scene.add

@@ -6,8 +6,6 @@ import { TUNING_KEY } from './game';
  * These are deliberately mutable: the in-game tuning panel (`~`) edits this
  * object live, and the values are persisted to localStorage. Physics reads
  * them every frame, so changes are instant — no reload.
- *
- * See docs/TUNING.md for what each knob does and how to tune it.
  */
 export const TUNING = {
   /** Downward acceleration, px/s². Arcade physics world gravity. */
@@ -34,6 +32,13 @@ export const TUNING = {
   coyoteMs: 120,
   /** How early a jump press is remembered before landing, ms. */
   jumpBufferMs: 140,
+
+  /** Max downward speed while sliding down a wall, px/s. */
+  wallSlideSpeed: 120,
+  /** Horizontal push-off velocity on a wall jump, px/s. */
+  wallJumpX: 300,
+  /** Upward velocity on a wall jump, px/s. */
+  wallJumpY: 600,
 
   /** Horizontal speed during an air/ground dash, px/s. */
   dashSpeed: 560,
@@ -62,7 +67,6 @@ export interface TuningMeta {
   step: number;
   min: number;
   max: number;
-  /** Optional note shown under the label in the panel. */
   note?: string;
 }
 
@@ -85,6 +89,9 @@ export const TUNING_META: Record<TuningKey, TuningMeta> = {
   jumpCut: { label: 'jump cut', step: 0.05, min: 0.1, max: 1 },
   coyoteMs: { label: 'coyote time (ms)', step: 10, min: 0, max: 300 },
   jumpBufferMs: { label: 'jump buffer (ms)', step: 10, min: 0, max: 300 },
+  wallSlideSpeed: { label: 'wall slide speed', step: 20, min: 40, max: 350 },
+  wallJumpX: { label: 'wall jump x', step: 20, min: 150, max: 500 },
+  wallJumpY: { label: 'wall jump y', step: 20, min: 300, max: 900 },
   dashSpeed: { label: 'dash speed', step: 20, min: 250, max: 950 },
   dashMs: { label: 'dash duration (ms)', step: 15, min: 60, max: 300 },
   dashCooldownMs: { label: 'dash cooldown (ms)', step: 20, min: 0, max: 800 },

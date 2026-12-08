@@ -5,7 +5,7 @@ import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import { Button } from '@/ui/Button';
 
-/** Pause overlay with full mouse and keyboard (Up/Down/Enter) navigation. */
+/** Pause overlay with Audio toggle, Assist Accessibility options, and keyboard navigation. */
 export class PauseScene extends Phaser.Scene {
   private levelId = '1-1';
   private buttons: Button[] = [];
@@ -22,15 +22,15 @@ export class PauseScene extends Phaser.Scene {
     input.clearTransient();
 
     this.add
-      .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x05080d, 0.76)
+      .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x05080d, 0.8)
       .setOrigin(0)
       .setScrollFactor(0)
       .setDepth(DEPTH.overlay - 1);
 
     this.add
-      .text(GAME.WIDTH / 2, 120, 'PAUSED', {
+      .text(GAME.WIDTH / 2, 74, 'PAUSED', {
         fontFamily: GAME.FONT,
-        fontSize: '52px',
+        fontSize: '46px',
         fontStyle: 'bold',
         color: '#ffffff',
         stroke: '#0b1220',
@@ -39,26 +39,85 @@ export class PauseScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
+    const audioBtn = new Button(
+      this,
+      GAME.WIDTH / 2,
+      204,
+      `Audio: ${audio.isMuted ? 'MUTED' : 'ON'} [M]`,
+      {
+        width: 310,
+        height: 40,
+        onClick: () => {
+          const muted = audio.toggleMute();
+          audioBtn.setLabel(`Audio: ${muted ? 'MUTED' : 'ON'} [M]`);
+        },
+      },
+    );
+
+    const extraLivesBtn = new Button(
+      this,
+      GAME.WIDTH / 2,
+      252,
+      `Assist · 5 Max Lives: ${gameState.assist.extraLives ? 'ON' : 'OFF'}`,
+      {
+        width: 310,
+        height: 40,
+        onClick: () => {
+          const on = gameState.toggleExtraLives();
+          extraLivesBtn.setLabel(`Assist · 5 Max Lives: ${on ? 'ON' : 'OFF'}`);
+        },
+      },
+    );
+
+    const slowMoBtn = new Button(
+      this,
+      GAME.WIDTH / 2,
+      300,
+      `Assist · 80% Practice Speed: ${gameState.assist.slowMo ? 'ON' : 'OFF'}`,
+      {
+        width: 310,
+        height: 40,
+        onClick: () => {
+          const on = gameState.toggleSlowMo();
+          slowMoBtn.setLabel(`Assist · 80% Practice Speed: ${on ? 'ON' : 'OFF'}`);
+        },
+      },
+    );
+
     this.buttons.push(
-      new Button(this, GAME.WIDTH / 2, 224, 'Resume', {
+      new Button(this, GAME.WIDTH / 2, 152, 'Resume', {
+        width: 310,
+        height: 42,
         primary: true,
         onClick: () => this.resume(),
       }),
-      new Button(this, GAME.WIDTH / 2, 286, 'Restart level', {
+      audioBtn,
+      extraLivesBtn,
+      slowMoBtn,
+      new Button(this, GAME.WIDTH / 2, 352, 'Restart level [R]', {
+        width: 310,
+        height: 40,
         onClick: () => this.restart(),
       }),
-      new Button(this, GAME.WIDTH / 2, 348, 'Quit to level select', {
+      new Button(this, GAME.WIDTH / 2, 400, 'Quit to level select [Q]', {
+        width: 310,
+        height: 40,
         onClick: () => this.quit(),
       }),
     );
     this.selectButton(0);
 
     this.add
-      .text(GAME.WIDTH / 2, 424, '↑ ↓ / ENTER  select    ·    ESC / P  resume    ·    R  restart    ·    Q  quit', {
-        fontFamily: GAME.MONO,
-        fontSize: '12px',
-        color: '#dbe7ff',
-      })
+      .text(
+        GAME.WIDTH / 2,
+        462,
+        '↑ ↓ / ENTER  select   ·   ESC / P  resume   ·   M  mute   ·   R  restart   ·   Q  quit',
+        {
+          fontFamily: GAME.MONO,
+          fontSize: '12px',
+          color: '#dbe7ff',
+        },
+      )
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
@@ -74,7 +133,8 @@ export class PauseScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-Q', () => this.quit());
     this.input.keyboard?.on('keydown-M', () => {
       audio.unlock();
-      audio.toggleMute();
+      const muted = audio.toggleMute();
+      audioBtn.setLabel(`Audio: ${muted ? 'MUTED' : 'ON'} [M]`);
     });
   }
 

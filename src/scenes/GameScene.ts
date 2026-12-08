@@ -6,6 +6,7 @@ import { resolveTheme } from '@/config/theme';
 import { audio } from '@/core/audio';
 import { createBackground } from '@/core/background';
 import { bus } from '@/core/EventBus';
+import { spawnPopup } from '@/core/popups';
 import { TEX } from '@/core/textures';
 import { createPlayer } from '@/content/player';
 import type { Checkpoint } from '@/entities/Checkpoint';
@@ -14,6 +15,7 @@ import type { CrumblePlatform } from '@/entities/CrumblePlatform';
 import type { DashCrystal } from '@/entities/DashCrystal';
 import type { DataCrystal } from '@/entities/DataCrystal';
 import type { Enemy } from '@/entities/Enemy';
+import type { Heart } from '@/entities/Heart';
 import type { MovingPlatform } from '@/entities/MovingPlatform';
 import type { Npc } from '@/entities/Npc';
 import type { Player } from '@/entities/Player';
@@ -23,13 +25,14 @@ import { getLevel, nextLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import { LevelManager } from '@/systems/LevelManager';
-import { save } from '@/systems/SaveManager';
+import { computeClearRank, save } from '@/systems/SaveManager';
 import { TuningPanel } from '@/ui/TuningPanel';
 import type { LevelDef, RunResult } from '@/types';
 
 export interface WorldGroups {
   coins: Phaser.Physics.Arcade.Group;
   crystals: Phaser.Physics.Arcade.Group;
+  hearts: Phaser.Physics.Arcade.Group;
   enemies: Phaser.Physics.Arcade.Group;
   npcs: Phaser.Physics.Arcade.StaticGroup;
   springs: Phaser.Physics.Arcade.StaticGroup;
@@ -49,7 +52,8 @@ interface GameSceneData {
 
 /**
  * Main gameplay scene: builds the themed world, manages physics, collisions,
- * checkpoints, hitstop juice, boss encounters, and non-blocking AI hooks.
+ * checkpoints, stomp combos, floating popups, hitstop juice, boss encounters,
+ * and non-blocking AI hooks.
  */
 export class GameScene extends Phaser.Scene {
   groups!: WorldGroups;
@@ -87,6 +91,7 @@ export class GameScene extends Phaser.Scene {
     input.clearTransient();
 
     this.physics.world.gravity.y = TUNING.gravity;
+    this.physics.world.timeScale = gameState.assist.slowMo ? 1.25 : 1;
     this.physics.world.resume();
 
     const theme = resolveTheme(def.theme);
@@ -95,6 +100,7 @@ export class GameScene extends Phaser.Scene {
     this.groups = {
       coins: this.physics.add.group({ allowGravity: false }),
       crystals: this.physics.add.group({ allowGravity: false }),
+      hearts: this.physics.add.group({ allowGravity: false }),
       enemies: this.physics.add.group(),
       npcs: this.physics.add.staticGroup(),
       springs: this.physics.add.staticGroup(),
@@ -145,6 +151,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.level || !this.player) return;
 
     this.physics.world.gravity.y = TUNING.gravity;
+    this.physics.world.timeScale = gameState.assist.slowMo ? 1.25 : 1;
 
     if (time < this.hitstopUntil) {
       this.physics.world.pause();
@@ -155,8 +162,9 @@ export class GameScene extends Phaser.Scene {
 
     if (this.finished || this.dying) return;
 
+    const effectiveDelta = gameState.assist.slowMo ? delta * 0.8 : delta;
     gameState.addElapsed(delta);
-    this.player.update(time, delta);
+    this.player.update(time, effectiveDelta);
     this.carryRiders();
 
     if (this.player.y > this.level.heightPx + 120) this.killPlayer();
@@ -204,10 +212,15 @@ export class GameScene extends Phaser.Scene {
       this.handleCrystal(object as DataCrystal);
     });
 
+    this.physics.add.overlap(this.player, this.groups.hearts, (_p, object) => {
+      this.handleHeart(object as Heart);
+    });
+
     this.physics.add.overlap(this.player, this.groups.checkpoints, (_p, object) => {
       const cp = object as Checkpoint;
       if (cp.activate()) {
         this.burst(cp.x, cp.y - 28, 0x4de8b4, 10);
+        spawnPopup(this, cp.x, cp.y - 46, 'CHECKPOINT!', '#7ef2d0', 12);
       }
     });
 
@@ -215,6 +228,7 @@ export class GameScene extends Phaser.Scene {
       const sw = object as Switch;
       if (sw.press()) {
         this.burst(sw.x, sw.y, 0x4de8b4, 8);
+        spawnPopup(this, sw.x, sw.y - 24, `GATE [${sw.channel.toUpperCase()}] OPEN!`, '#4de8b4', 12);
       }
     });
 
@@ -225,6 +239,7 @@ export class GameScene extends Phaser.Scene {
       this.player.refillAbilities(true);
       audio.play('doubleJump');
       this.burst(orb.x, orb.y, 0x38bdf8, 8);
+      spawnPopup(this, orb.x, orb.y - 16, 'DASH READY', '#38bdf8', 11);
     });
 
     this.physics.add.overlap(this.player, this.groups.enemies, (_p, object) => {
@@ -296,7 +311,6 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // Track E: Non-blocking dynamic NPC dialogue with safe authored fallback.
     for (const child of this.groups.npcs.getChildren()) {
       const npc = child as Npc;
       void generateAiNpcDialogue(
@@ -312,7 +326,6 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // Track E: Adaptive hint after 2+ deaths on the same stage.
     if (gameState.levelDeaths >= 2 && !aiSource) {
       void generateAdaptiveHint(
         this.levelDef.name,
@@ -333,16 +346,26 @@ export class GameScene extends Phaser.Scene {
     gameState.addCoin(coin.bonusScore);
     audio.play('coin');
     this.burst(coin.x, coin.y, 0xffd166, 6);
+    spawnPopup(this, coin.x, coin.y - 10, `+${10 + coin.bonusScore}`, '#ffd166', 12);
   }
 
   private handleCrystal(crystal: DataCrystal): void {
     if (!crystal.collect()) return;
     gameState.addCrystal();
     audio.play('crystal');
-    this.burst(crystal.x, crystal.y, 0x4de8b4, 12);
+    this.burst(crystal.x, crystal.y, 0x4de8b4, 14);
+    spawnPopup(this, crystal.x, crystal.y - 14, '+50 CRYSTAL', '#4de8b4', 13);
     bus.emit('toast', {
       text: `Data Crystal ${gameState.levelCrystals}/${this.level.crystalCount} decrypted!`,
     });
+  }
+
+  private handleHeart(heart: Heart): void {
+    if (!heart.collect()) return;
+    const healed = gameState.healLife();
+    audio.play('heal');
+    this.burst(heart.x, heart.y, 0xff8ba5, 10);
+    spawnPopup(this, heart.x, heart.y - 14, healed ? '+1 HEART ♥' : '+25 FULL', '#ff8ba5', 13);
   }
 
   private handleEnemy(enemy: Enemy): void {
@@ -356,18 +379,27 @@ export class GameScene extends Phaser.Scene {
       if (outcome === 'shielded') {
         player.bounce(TUNING.stompBounce * 0.75);
         bus.emit('toast', { text: 'Shielded! Wait for its crimson shield to drop!' });
+        spawnPopup(this, enemy.x, enemy.y - 26, 'SHIELDED!', '#ff4d6d', 13);
         this.burst(enemy.x, enemy.y - 12, 0xff4d6d, 8);
         return;
       }
 
+      const combo = gameState.nextCombo();
+      const mult = Math.min(4, combo);
       player.bounce();
+
       if (outcome === 'killed') {
-        gameState.addScore(enemy.points);
-        audio.play('stomp');
+        const gained = enemy.points * mult;
+        gameState.addScore(gained);
+        audio.play('stomp', combo);
         this.burst(enemy.x, enemy.y, 0x9a6cff, 10);
+        const label = combo > 1 ? `+${gained} (${combo}x!)` : `+${gained}`;
+        spawnPopup(this, enemy.x, enemy.y - 18, label, combo > 1 ? '#5ce1e6' : '#ffd166', combo > 1 ? 14 : 12);
       } else {
-        gameState.addScore(120);
+        const gained = 120 * mult;
+        gameState.addScore(gained);
         this.burst(enemy.x, enemy.y, 0x5ce1e6, 10);
+        spawnPopup(this, enemy.x, enemy.y - 22, `HIT! +${gained}`, '#5ce1e6', 14);
       }
 
       this.hitstopUntil = this.time.now + 38;
@@ -420,11 +452,20 @@ export class GameScene extends Phaser.Scene {
     this.player.body.enable = false;
     audio.play('complete');
 
+    const timeMs = Math.round(gameState.levelElapsedMs);
+    const rank = computeClearRank({
+      crystals: gameState.levelCrystals,
+      totalCrystals: this.level.crystalCount,
+      deaths: gameState.levelDeaths,
+      timeMs,
+    });
+
     save.recordBest(this.levelDef.id, {
       coins: gameState.levelCoins,
       score: gameState.score,
       crystals: gameState.levelCrystals,
-      bestTimeMs: Math.round(gameState.levelElapsedMs),
+      bestTimeMs: timeMs,
+      rank,
     });
 
     const next = nextLevel(this.levelDef.id);
@@ -437,13 +478,13 @@ export class GameScene extends Phaser.Scene {
       lives: gameState.lives,
     });
 
-    this.burst(this.player.x, this.player.y - 24, 0x4de8b4, 20);
+    this.burst(this.player.x, this.player.y - 24, 0x4de8b4, 22);
     this.cameras.main.flash(180, 255, 255, 255);
 
-    this.time.delayedCall(550, () => this.finishRun('complete'));
+    this.time.delayedCall(550, () => this.finishRun('complete', rank));
   }
 
-  private finishRun(outcome: RunResult['outcome']): void {
+  private finishRun(outcome: RunResult['outcome'], rank?: RunResult['rank']): void {
     if (this.finished && outcome === 'gameover') return;
     this.finished = true;
 
@@ -458,7 +499,10 @@ export class GameScene extends Phaser.Scene {
       lives: outcome === 'gameover' ? 0 : gameState.lives,
       timeMs: Math.round(gameState.levelElapsedMs),
       deaths: gameState.levelDeaths,
+      maxCombo: gameState.maxCombo,
+      rank,
       isAiRoom: this.isAiRoom,
+      isCampaignFinale: outcome === 'complete' && this.levelDef.id === '2-2',
     };
 
     this.scene.stop(SCENES.HUD);

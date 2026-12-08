@@ -5,6 +5,7 @@ import { CrumblePlatform } from '@/entities/CrumblePlatform';
 import { DashCrystal } from '@/entities/DashCrystal';
 import { DataCrystal } from '@/entities/DataCrystal';
 import { Goal } from '@/entities/Goal';
+import { Heart } from '@/entities/Heart';
 import { MovingPlatform } from '@/entities/MovingPlatform';
 import { Npc } from '@/entities/Npc';
 import { LaserGate, Switch } from '@/entities/SwitchGate';
@@ -43,6 +44,7 @@ registerEntity('npc.keeper', (scene, spec) => {
 
 registerEntity('checkpoint', (scene, spec) => new Checkpoint(scene, spec.x, spec.y));
 registerEntity('crystal', (scene, spec) => new DataCrystal(scene, spec.x, spec.y));
+registerEntity('heart', (scene, spec) => new Heart(scene, spec.x, spec.y));
 registerEntity('dash.refill', (scene, spec) => new DashCrystal(scene, spec.x, spec.y));
 registerEntity('platform.crumble', (scene, spec) => new CrumblePlatform(scene, spec.x, spec.y));
 

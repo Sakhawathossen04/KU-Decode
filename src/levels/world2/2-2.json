@@ -44,6 +44,7 @@
     { "type": "enemy.drone", "x": 26, "y": 11, "range": 2 },
     { "type": "gate", "x": 30, "y": 14, "channel": "v" },
     { "type": "checkpoint", "x": 34, "y": 14 },
+    { "type": "heart", "x": 39, "y": 14 },
     {
       "type": "npc.cipher",
       "x": 37,

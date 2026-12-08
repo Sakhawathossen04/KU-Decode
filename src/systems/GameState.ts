@@ -5,15 +5,20 @@ export interface CheckpointSnapshot {
   y: number;
 }
 
+export interface AssistSettings {
+  extraLives: boolean;
+  slowMo: boolean;
+}
+
+const ASSIST_KEY = 'decodify.assist.v1';
+
 /**
  * Run state that must survive a scene restart: lives, coins, score, crystals,
- * checkpoints, and per-level death/timer metrics.
- *
- * Tracks a snapshot at the start of each level so manual restarts (`R`) or
- * non-checkpoint respawns roll back cleanly and cannot farm infinite coins/score.
+ * checkpoints, stomp combos, boss state, and persisted Track D assist options.
  */
 class GameState {
   lives = 3;
+  maxLives = 3;
   /** Coins collected across the whole run. */
   coins = 0;
   score = 0;
@@ -22,35 +27,86 @@ class GameState {
   /** Rare Data Crystals collected in the current level. */
   levelCrystals = 0;
   totalLevelCrystals = 0;
-  /** Deaths in the current level (drives adaptive hints and result stats). */
+  /** Deaths in the current level. */
   levelDeaths = 0;
   /** Elapsed time in the current level, ms. */
   levelElapsedMs = 0;
+  /** Consecutive air stomps without landing. */
+  stompCombo = 0;
+  maxCombo = 0;
+
   currentLevelId = '';
   activeBoss: { name: string; hp: number; maxHp: number } | null = null;
-
   checkpoint: CheckpointSnapshot | null = null;
-  /** Item keys already collected since reaching the checkpoint (prevents re-farming). */
+
+  assist: AssistSettings = { extraLives: false, slowMo: false };
+
   private collectedIds = new Set<string>();
   private runSnapshot = { coins: 0, score: 0 };
 
+  constructor() {
+    this.loadAssist();
+  }
+
+  private loadAssist(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const raw = localStorage.getItem(ASSIST_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<AssistSettings>;
+      this.assist = {
+        extraLives: Boolean(parsed.extraLives),
+        slowMo: Boolean(parsed.slowMo),
+      };
+      this.maxLives = this.assist.extraLives ? 5 : 3;
+    } catch {
+      // Ignore corrupt assist config.
+    }
+  }
+
+  private saveAssist(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(ASSIST_KEY, JSON.stringify(this.assist));
+    } catch {
+      // Ignore storage failures.
+    }
+  }
+
+  toggleExtraLives(): boolean {
+    this.assist.extraLives = !this.assist.extraLives;
+    this.maxLives = this.assist.extraLives ? 5 : 3;
+    if (this.assist.extraLives) {
+      this.lives = Math.min(this.maxLives, this.lives + 2);
+    } else {
+      this.lives = Math.min(this.lives, this.maxLives);
+    }
+    this.saveAssist();
+    bus.emit('lives:changed', { lives: this.lives, maxLives: this.maxLives });
+    bus.emit('assist:changed', { ...this.assist });
+    return this.assist.extraLives;
+  }
+
+  toggleSlowMo(): boolean {
+    this.assist.slowMo = !this.assist.slowMo;
+    this.saveAssist();
+    bus.emit('assist:changed', { ...this.assist });
+    return this.assist.slowMo;
+  }
+
   startRun(levelId: string): void {
-    this.lives = 3;
+    this.maxLives = this.assist.extraLives ? 5 : 3;
+    this.lives = this.maxLives;
     this.coins = 0;
     this.score = 0;
     this.runSnapshot = { coins: 0, score: 0 };
     this.startLevel(levelId, true);
   }
 
-  /**
-   * Enter a level.
-   * When `freshEntry` is true, records a rollback snapshot and clears checkpoints.
-   * When `freshEntry` is false (e.g. respawn after losing a life), keeps active
-   * checkpoint state or rolls back to the level-entry snapshot if no checkpoint.
-   */
   startLevel(levelId: string, freshEntry = true): void {
     const switchingLevel = this.currentLevelId !== levelId;
     this.currentLevelId = levelId;
+    this.stompCombo = 0;
 
     if (freshEntry || switchingLevel) {
       this.runSnapshot = { coins: this.coins, score: this.score };
@@ -59,6 +115,7 @@ class GameState {
       this.totalLevelCrystals = 0;
       this.levelDeaths = 0;
       this.levelElapsedMs = 0;
+      this.maxCombo = 0;
       this.checkpoint = null;
       this.activeBoss = null;
       this.collectedIds.clear();
@@ -75,13 +132,14 @@ class GameState {
     }
   }
 
-  /** Explicit player restart (`R`): reset current level cleanly without farming. */
   restartCurrentLevel(): void {
     this.coins = this.runSnapshot.coins;
     this.score = this.runSnapshot.score;
     this.levelCoins = 0;
     this.levelCrystals = 0;
     this.levelElapsedMs = 0;
+    this.stompCombo = 0;
+    this.maxCombo = 0;
     this.checkpoint = null;
     this.activeBoss = null;
     this.collectedIds.clear();
@@ -127,6 +185,26 @@ class GameState {
     bus.emit('crystals:changed', { crystals: this.levelCrystals, total: this.totalLevelCrystals });
   }
 
+  healLife(): boolean {
+    if (this.lives >= this.maxLives) {
+      this.addScore(25);
+      return false;
+    }
+    this.lives += 1;
+    bus.emit('lives:changed', { lives: this.lives, maxLives: this.maxLives });
+    return true;
+  }
+
+  nextCombo(): number {
+    this.stompCombo += 1;
+    this.maxCombo = Math.max(this.maxCombo, this.stompCombo);
+    return this.stompCombo;
+  }
+
+  resetCombo(): void {
+    this.stompCombo = 0;
+  }
+
   addScore(points: number): void {
     this.score += points;
     bus.emit('score:changed', { score: this.score });
@@ -136,16 +214,17 @@ class GameState {
     this.levelElapsedMs += deltaMs;
   }
 
-  /** Returns true when the player still has lives left. */
   loseLife(): boolean {
     this.lives = Math.max(0, this.lives - 1);
     this.levelDeaths += 1;
-    bus.emit('lives:changed', { lives: this.lives });
+    this.stompCombo = 0;
+    bus.emit('lives:changed', { lives: this.lives, maxLives: this.maxLives });
     return this.lives > 0;
   }
 
   reset(): void {
-    this.lives = 3;
+    this.maxLives = this.assist.extraLives ? 5 : 3;
+    this.lives = this.maxLives;
     this.coins = 0;
     this.score = 0;
     this.levelCoins = 0;
@@ -153,6 +232,8 @@ class GameState {
     this.totalLevelCrystals = 0;
     this.levelDeaths = 0;
     this.levelElapsedMs = 0;
+    this.stompCombo = 0;
+    this.maxCombo = 0;
     this.currentLevelId = '';
     this.checkpoint = null;
     this.activeBoss = null;

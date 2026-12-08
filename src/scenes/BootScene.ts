@@ -5,12 +5,12 @@ import { resolveTheme } from '@/config/theme';
 import { registerAnimations } from '@/core/animations';
 import { audio } from '@/core/audio';
 import { createBackground } from '@/core/background';
-import { createGameTextures } from '@/core/textures';
+import { createGameTextures, TEX } from '@/core/textures';
 import { PLAYER_SPEC } from '@/content/player';
 import { save } from '@/systems/SaveManager';
 
 /**
- * Boot: build the generated art and restore tuning, then move on.
+ * Boot: build the generated art, configure global captures, and restore tuning.
  */
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -65,7 +65,7 @@ export class TitleScene extends Phaser.Scene {
     const centerX = GAME.WIDTH / 2;
 
     this.add
-      .text(centerX, 138, 'DECODIFY', {
+      .text(centerX, 118, 'DECODIFY', {
         fontFamily: GAME.FONT,
         fontSize: '74px',
         fontStyle: 'bold',
@@ -78,7 +78,7 @@ export class TitleScene extends Phaser.Scene {
       .setShadow(0, 6, '#00000088', 14);
 
     this.add
-      .text(centerX, 206, 'Echoes of the BlackForest  ·  Team Cou_BlackForest', {
+      .text(centerX, 184, 'Echoes of the BlackForest  ·  Team Cou_BlackForest', {
         fontFamily: GAME.FONT,
         fontSize: '19px',
         color: '#7ef2d0',
@@ -88,14 +88,40 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
+    this.add
+      .rectangle(centerX, 218, 430, 24, 0x091418, 0.72)
+      .setStrokeStyle(1, 0x4de8b4, 0.35)
+      .setDepth(DEPTH.overlay - 1);
+
+    this.add
+      .text(centerX, 218, '2 WORLDS  ·  5 STAGES  ·  WALL-JUMP & AIR-DASH  ·  AI CIPHER ROOM', {
+        fontFamily: GAME.MONO,
+        fontSize: '10px',
+        color: '#dbe7ff',
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.overlay);
+
+    // Decorative orbiting Data Crystals flanking the hero
+    const leftCrystal = this.add.image(centerX - 110, 294, TEX.crystal).setScale(1.6).setDepth(DEPTH.overlay);
+    const rightCrystal = this.add.image(centerX + 110, 294, TEX.crystal).setScale(1.6).setDepth(DEPTH.overlay);
+    this.tweens.add({
+      targets: [leftCrystal, rightCrystal],
+      y: 280,
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
     const hero = this.add
-      .sprite(centerX, 286, PLAYER_SPEC.texture, 0)
+      .sprite(centerX, 296, PLAYER_SPEC.texture, 0)
       .setScale(3.2)
       .setDepth(DEPTH.overlay);
     hero.play('player-run');
     this.tweens.add({
       targets: hero,
-      y: 270,
+      y: 280,
       duration: 420,
       yoyo: true,
       repeat: -1,
@@ -103,12 +129,12 @@ export class TitleScene extends Phaser.Scene {
     });
 
     this.add
-      .rectangle(centerX, 376, 360, 44, 0x0b161a, 0.86)
-      .setStrokeStyle(2, 0x4de8b4, 0.85)
+      .rectangle(centerX, 382, 360, 44, 0x0b161a, 0.88)
+      .setStrokeStyle(2, 0x4de8b4, 0.88)
       .setDepth(DEPTH.overlay - 1);
 
     const prompt = this.add
-      .text(centerX, 376, 'Press ENTER or tap to play', {
+      .text(centerX, 382, 'Press ENTER or tap to play', {
         fontFamily: GAME.FONT,
         fontSize: '22px',
         fontStyle: 'bold',
@@ -126,18 +152,18 @@ export class TitleScene extends Phaser.Scene {
     });
 
     this.add
-      .rectangle(centerX, 444, 780, 30, 0x091117, 0.8)
+      .rectangle(centerX, 446, 840, 30, 0x091117, 0.82)
       .setStrokeStyle(1, 0xffffff, 0.14)
       .setDepth(DEPTH.overlay - 1);
 
     this.add
       .text(
         centerX,
-        444,
-        'A/D Move  ·  SPACE Jump/Double-Jump  ·  SHIFT/X Dash  ·  S Drop  ·  M Mute  ·  ~ Tuning',
+        446,
+        'A/D Move  ·  SPACE Jump/Wall-Jump/Double-Jump  ·  SHIFT/X Dash  ·  S Drop  ·  M Mute  ·  ~ Tuning',
         {
           fontFamily: GAME.MONO,
-          fontSize: '12px',
+          fontSize: '11.5px',
           color: '#e2eeff',
         },
       )

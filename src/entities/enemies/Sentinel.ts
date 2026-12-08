@@ -1,3 +1,5 @@
+import Phaser from 'phaser';
+import { DEPTH } from '@/config/game';
 import { audio } from '@/core/audio';
 import { bus } from '@/core/EventBus';
 import { TEX } from '@/core/textures';
@@ -8,8 +10,8 @@ import type { GameScene } from '@/scenes/GameScene';
 /**
  * 3-HP Mini-Boss guarding the Cipher Vault.
  *
- * Cycles between Vulnerable patrol/hop phases and a Crimson Shield phase.
- * Defeating it awards 500 points and unlocks any LaserGate on channel `"boss"`.
+ * Cycles between Vulnerable phases (cyan aura) and Crimson Shield phases
+ * (pulsing red ring aura), escalating movement speed as HP drops.
  */
 export class Sentinel extends Enemy {
   readonly bossName = 'Vault Sentinel';
@@ -20,6 +22,7 @@ export class Sentinel extends Enemy {
   private shielded = false;
   private nextPhaseAt = 0;
   private hurtUntil = 0;
+  private aura: Phaser.GameObjects.Arc;
 
   constructor(scene: GameScene, x: number, y: number) {
     super(scene, x, y - 8, TEX.sentinel, 0);
@@ -30,10 +33,16 @@ export class Sentinel extends Enemy {
     this.play('sentinel-idle');
     scene.groups.enemies.add(this);
 
+    this.aura = scene.add
+      .circle(this.x, this.y, 30, 0x5ce1e6, 0.1)
+      .setStrokeStyle(2, 0x5ce1e6, 0.45)
+      .setDepth(DEPTH.enemies - 1);
+
     gameState.setBoss({ name: this.bossName, hp: this.hp, maxHp: this.maxHp });
     this.nextPhaseAt = scene.time.now + 3400;
 
     this.once('destroy', () => {
+      this.aura.destroy();
       gameState.setBoss(null);
     });
   }
@@ -49,6 +58,15 @@ export class Sentinel extends Enemy {
       }
     }
 
+    this.aura.setPosition(this.x, this.y);
+    const pulse = 1 + 0.08 * Math.sin(time * 0.012);
+    this.aura.setScale(pulse);
+    if (this.shielded) {
+      this.aura.setFillStyle(0xff4d6d, 0.22).setStrokeStyle(2.5, 0xff4d6d, 0.92);
+    } else {
+      this.aura.setFillStyle(0x5ce1e6, 0.08).setStrokeStyle(1.5, 0x5ce1e6, 0.4);
+    }
+
     if (this.body.blocked.left) this.dir = 1;
     if (this.body.blocked.right) this.dir = -1;
 
@@ -59,11 +77,12 @@ export class Sentinel extends Enemy {
       if (!level.isSolidAt(aheadX, footY)) this.dir *= -1;
     }
 
-    const mult = this.shielded ? 0.55 : time < this.hurtUntil ? 1.45 : 1;
-    this.setVelocityX(this.dir * this.speed * mult);
+    const baseSpeed = this.hp === 1 ? 115 : this.hp === 2 ? 98 : this.speed;
+    const mult = this.shielded ? 0.55 : time < this.hurtUntil ? 1.4 : 1;
+    this.setVelocityX(this.dir * baseSpeed * mult);
+
     if (this.body.blocked.down && !this.shielded && time > this.hurtUntil && Math.floor(time / 1800) % 2 === 1) {
-      // Occasional hop keeps the encounter dynamic.
-      if (Math.abs(this.body.velocity.y) < 5 && (time % 1800) < 35) {
+      if (Math.abs(this.body.velocity.y) < 5 && time % 1800 < 35) {
         this.setVelocityY(-340);
       }
     }

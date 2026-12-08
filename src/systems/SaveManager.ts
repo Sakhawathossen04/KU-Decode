@@ -1,4 +1,5 @@
 import { SAVE_KEY } from '@/config/game';
+import type { ClearRank } from '@/types';
 
 /** Minimal storage interface so the save system is testable in Node. */
 export interface StorageLike {
@@ -12,6 +13,7 @@ export interface BestEntry {
   score: number;
   crystals?: number;
   bestTimeMs?: number;
+  rank?: ClearRank;
 }
 
 export interface SaveData {
@@ -23,6 +25,22 @@ export interface SaveData {
 }
 
 const DEFAULT_UNLOCKED = ['1-1'];
+const RANK_ORDER: Record<ClearRank, number> = { S: 4, A: 3, B: 2, C: 1 };
+
+export function computeClearRank(params: {
+  crystals: number;
+  totalCrystals: number;
+  deaths: number;
+  timeMs: number;
+}): ClearRank {
+  const allCrystals = params.totalCrystals === 0 || params.crystals >= params.totalCrystals;
+  if (allCrystals && params.deaths === 0 && params.timeMs <= 75_000) return 'S';
+  if ((allCrystals || params.crystals >= Math.max(1, params.totalCrystals - 1)) && params.deaths <= 1) {
+    return 'A';
+  }
+  if (params.deaths <= 2) return 'B';
+  return 'C';
+}
 
 function defaultSave(): SaveData {
   return { version: 2, unlocked: [...DEFAULT_UNLOCKED], best: {} };
@@ -39,8 +57,8 @@ function detectStorage(): StorageLike | null {
 }
 
 /**
- * Progress persistence. Supports migrating v1 saves cleanly to v2 while
- * discarding unrecognized save versions.
+ * Progress persistence. Migrates v1 saves cleanly to v2 while discarding
+ * unknown save versions.
  */
 export class SaveManager {
   private data: SaveData;
@@ -54,7 +72,13 @@ export class SaveManager {
     try {
       const raw = this.storage.getItem(SAVE_KEY);
       if (!raw) return defaultSave();
-      return this.migrate(JSON.parse(raw) as Partial<{ version: number; unlocked: string[]; best: Record<string, BestEntry> }>);
+      return this.migrate(
+        JSON.parse(raw) as Partial<{
+          version: number;
+          unlocked: string[];
+          best: Record<string, BestEntry>;
+        }>,
+      );
     } catch {
       return defaultSave();
     }
@@ -101,7 +125,6 @@ export class SaveManager {
     this.persist();
   }
 
-  /** Unlock every provided level id (used by the Level Select judge shortcut). */
   unlockAll(levelIds: string[]): void {
     let changed = false;
     for (const id of levelIds) {
@@ -131,11 +154,19 @@ export class SaveManager {
         ? Math.max(previous?.crystals ?? 0, entry.crystals ?? 0)
         : undefined;
 
+    const rank =
+      entry.rank && previous?.rank
+        ? RANK_ORDER[entry.rank] >= RANK_ORDER[previous.rank]
+          ? entry.rank
+          : previous.rank
+        : entry.rank ?? previous?.rank;
+
     this.data.best[levelId] = {
       coins: Math.max(previous?.coins ?? 0, entry.coins),
       score: Math.max(previous?.score ?? 0, entry.score),
       ...(crystals !== undefined ? { crystals } : {}),
       ...(bestTimeMs !== undefined ? { bestTimeMs } : {}),
+      ...(rank !== undefined ? { rank } : {}),
     };
     this.persist();
   }

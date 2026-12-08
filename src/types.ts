@@ -51,6 +51,8 @@ export interface LevelDef {
 
 export type ThemeName = 'meadow' | 'cave' | 'dusk' | 'blackforest' | 'vault';
 
+export type ClearRank = 'S' | 'A' | 'B' | 'C';
+
 /** Theme colours + atmospheric background hints. */
 export interface Theme {
   sky: number;
@@ -68,10 +70,11 @@ export interface Theme {
 export interface GameEvents {
   'coins:changed': { coins: number };
   'crystals:changed': { crystals: number; total: number };
-  'lives:changed': { lives: number };
+  'lives:changed': { lives: number; maxLives?: number };
   'score:changed': { score: number };
   'dash:changed': { ready: boolean };
   'mute:changed': { muted: boolean };
+  'assist:changed': { extraLives: boolean; slowMo: boolean };
   'checkpoint:reached': { x: number; y: number };
   'switch:toggled': { channel: string; active: boolean };
   'boss:changed': { active: boolean; name: string; hp: number; maxHp: number };
@@ -103,5 +106,8 @@ export interface RunResult {
   lives: number;
   timeMs: number;
   deaths: number;
+  maxCombo: number;
+  rank?: ClearRank;
   isAiRoom?: boolean;
+  isCampaignFinale?: boolean;
 }

@@ -7,7 +7,7 @@ import { createBackground } from '@/core/background';
 import { WORLDS, registerLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
 import { save } from '@/systems/SaveManager';
-import type { LevelDef } from '@/types';
+import type { ClearRank, LevelDef } from '@/types';
 
 interface Card {
   kind: 'level' | 'ai';
@@ -19,10 +19,16 @@ interface Card {
   locked: boolean;
 }
 
+const RANK_COLORS: Record<ClearRank, string> = {
+  S: '#ffd166',
+  A: '#5ce1e6',
+  B: '#7ef2d0',
+  C: '#9fb4cc',
+};
+
 /**
- * Multi-world Level Select with responsive layout, crystal/time bests,
- * working `U` judge unlock shortcut across all stages, and an interactive
- * AI Cipher Room card (Track E).
+ * Multi-world Level Select with campaign progress tracker, per-level Rank badges,
+ * working `U` judge unlock shortcut across all stages, and AI Cipher Room card.
  */
 export class LevelSelectScene extends Phaser.Scene {
   private cards: Card[] = [];
@@ -34,7 +40,6 @@ export class LevelSelectScene extends Phaser.Scene {
   }
 
   create(): void {
-    // Always reset card list on restart/re-entry so destroyed references never linger.
     this.cards = [];
     this.selected = 0;
     this.generatingAi = false;
@@ -42,10 +47,24 @@ export class LevelSelectScene extends Phaser.Scene {
     const theme = resolveTheme('blackforest');
     createBackground(this, theme, GAME.WIDTH);
 
+    const allStages = WORLDS.flatMap((w) => w.levels);
+    let cleared = 0;
+    let totalCrystals = 0;
+    let foundCrystals = 0;
+    for (const lvl of allStages) {
+      const lvlCrystals = (lvl.objects ?? []).filter((o) => o.type === 'crystal').length;
+      totalCrystals += lvlCrystals;
+      const best = save.bestFor(lvl.id);
+      if (best) {
+        cleared += 1;
+        foundCrystals += Math.min(lvlCrystals, best.crystals ?? 0);
+      }
+    }
+
     this.add
-      .text(GAME.WIDTH / 2, 46, 'Choose a Level', {
+      .text(GAME.WIDTH / 2, 42, 'Choose a Level', {
         fontFamily: GAME.FONT,
-        fontSize: '38px',
+        fontSize: '36px',
         fontStyle: 'bold',
         color: '#ffffff',
         stroke: '#091418',
@@ -55,15 +74,21 @@ export class LevelSelectScene extends Phaser.Scene {
       .setDepth(DEPTH.overlay);
 
     this.add
-      .rectangle(GAME.WIDTH / 2, 84, 420, 24, 0x091418, 0.72)
+      .rectangle(GAME.WIDTH / 2, 82, 520, 26, 0x091418, 0.78)
+      .setStrokeStyle(1, 0x4de8b4, 0.3)
       .setDepth(DEPTH.overlay - 1);
 
     this.add
-      .text(GAME.WIDTH / 2, 84, 'Beat each stage to unlock the next, or try the AI Cipher Room', {
-        fontFamily: GAME.FONT,
-        fontSize: '14px',
-        color: '#dbe7ff',
-      })
+      .text(
+        GAME.WIDTH / 2,
+        82,
+        `Campaign: ${cleared}/${allStages.length} Cleared  ·  ◆ ${foundCrystals}/${totalCrystals} Crystals  ·  [G] AI Room`,
+        {
+          fontFamily: GAME.MONO,
+          fontSize: '12px',
+          color: '#dbe7ff',
+        },
+      )
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
@@ -86,7 +111,6 @@ export class LevelSelectScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(DEPTH.overlay);
 
-      // World 2 reserves a 3rd slot on the right for the AI Cipher Room generator card.
       const slots = worldIndex === 1 ? world.levels.length + 1 : world.levels.length;
       const totalWidth = slots * cardW + (slots - 1) * gap;
       const startX = GAME.WIDTH / 2 - totalWidth / 2 + cardW / 2;
@@ -219,7 +243,7 @@ export class LevelSelectScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const badge = this.add
-      .text(0, height / 2 - 18, unlocked ? 'PLAY' : 'LOCKED', {
+      .text(best?.rank ? -24 : 0, height / 2 - 18, unlocked ? 'PLAY' : 'LOCKED', {
         fontFamily: GAME.FONT,
         fontSize: '13px',
         fontStyle: 'bold',
@@ -227,9 +251,20 @@ export class LevelSelectScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    const container = this.add
-      .container(x, y, [frame, number, themeLabel, name, stats, badge])
-      .setDepth(DEPTH.overlay);
+    const children: Phaser.GameObjects.GameObject[] = [frame, number, themeLabel, name, stats, badge];
+    if (best?.rank) {
+      const rankPill = this.add
+        .text(width / 2 - 14, height / 2 - 18, `RANK ${best.rank}`, {
+          fontFamily: GAME.MONO,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: RANK_COLORS[best.rank],
+        })
+        .setOrigin(1, 0.5);
+      children.push(rankPill);
+    }
+
+    const container = this.add.container(x, y, children).setDepth(DEPTH.overlay);
     container.setSize(width, height);
     container.setInteractive({ useHandCursor: true });
 

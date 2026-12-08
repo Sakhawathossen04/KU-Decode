@@ -58,6 +58,7 @@
     { "type": "crystal", "x": 20, "y": 11 },
     { "type": "enemy.drone", "x": 22, "y": 13, "range": 3 },
     { "type": "checkpoint", "x": 36, "y": 17 },
+    { "type": "heart", "x": 37, "y": 17 },
     { "type": "enemy.walker", "x": 39, "y": 17 },
     { "type": "platform.moving", "x": 34, "y": 15, "dx": 0, "dy": -5, "speed": 75 },
     { "type": "coin", "x": 29, "y": 7 },

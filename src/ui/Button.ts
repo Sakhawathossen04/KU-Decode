@@ -59,6 +59,10 @@ export class Button extends Phaser.GameObjects.Container {
     this.setScale(selected ? 1.03 : 1);
   }
 
+  setLabel(label: string): void {
+    this.labelText.setText(label);
+  }
+
   trigger(): void {
     audio.unlock();
     audio.play('ui');

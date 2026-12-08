@@ -18,6 +18,7 @@ export const TEX = {
   npc: 'npc',
   coin: 'coin',
   crystal: 'crystal',
+  heart: 'heart',
   goal: 'goal',
   spring: 'spring',
   spike: 'spike',
@@ -335,6 +336,27 @@ function drawCrystal(ctx: Ctx): void {
   ctx.lineTo(12, 12);
   ctx.lineTo(9, 10);
   ctx.closePath();
+  ctx.fill();
+}
+
+function drawHeart(ctx: Ctx): void {
+  ctx.clearRect(0, 0, 24, 24);
+  ctx.fillStyle = 'rgba(255, 107, 139, 0.25)';
+  circle(ctx, 12, 12, 11);
+  ctx.fill();
+
+  ctx.fillStyle = '#ef476f';
+  ctx.beginPath();
+  ctx.moveTo(12, 20);
+  ctx.bezierCurveTo(3, 14, 3, 7, 7.5, 5.5);
+  ctx.bezierCurveTo(10, 4.7, 12, 7.2, 12, 8.6);
+  ctx.bezierCurveTo(12, 7.2, 14, 4.7, 16.5, 5.5);
+  ctx.bezierCurveTo(21, 7, 21, 14, 12, 20);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#ff9bb3';
+  circle(ctx, 8.2, 8.5, 2);
   ctx.fill();
 }
 
@@ -787,6 +809,7 @@ export function createGameTextures(scene: Phaser.Scene): void {
   makeCanvas(scene, TEX.crumble, 32, 18, drawCrumble);
   makeCanvas(scene, TEX.coin, 24, 24, drawCoin);
   makeCanvas(scene, TEX.crystal, 24, 24, drawCrystal);
+  makeCanvas(scene, TEX.heart, 24, 24, drawHeart);
   makeCanvas(scene, TEX.dashRefill, 24, 24, drawDashRefill);
   makeCanvas(scene, TEX.goal, 32, 96, drawGoal);
   makeCanvas(scene, TEX.checkpointOff, 32, 48, (ctx) => drawCheckpoint(ctx, false));

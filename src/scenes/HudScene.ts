@@ -9,9 +9,6 @@ import { TouchControls } from '@/ui/TouchControls';
 
 /**
  * Heads-up display running in parallel above GameScene.
- *
- * Shows coins, crystals, score, speedrun timer, air-dash readiness, lives,
- * mute status, pause button, dynamic boss health bar, and non-overlapping toasts.
  */
 export class HudScene extends Phaser.Scene {
   private coinsText!: Phaser.GameObjects.Text;
@@ -21,6 +18,7 @@ export class HudScene extends Phaser.Scene {
   private dashText!: Phaser.GameObjects.Text;
   private livesText!: Phaser.GameObjects.Text;
   private muteText!: Phaser.GameObjects.Text;
+  private assistTag!: Phaser.GameObjects.Text;
 
   private bossContainer!: Phaser.GameObjects.Container;
   private bossLabel!: Phaser.GameObjects.Text;
@@ -83,8 +81,17 @@ export class HudScene extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setDepth(DEPTH.hud);
 
+    this.assistTag = this.add
+      .text(GAME.WIDTH / 2 + 86, 27, '', {
+        fontFamily: GAME.MONO,
+        fontSize: '10px',
+        color: '#ffd166',
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(DEPTH.hud);
+
     this.dashText = this.add
-      .text(GAME.WIDTH - 190, 27, '⚡ DASH', {
+      .text(GAME.WIDTH - 216, 27, '⚡ DASH', {
         fontFamily: GAME.MONO,
         fontSize: '12px',
         fontStyle: 'bold',
@@ -94,12 +101,12 @@ export class HudScene extends Phaser.Scene {
       .setDepth(DEPTH.hud);
 
     this.livesText = this.add
-      .text(GAME.WIDTH - 92, 27, '', { fontFamily: GAME.FONT, fontSize: '19px', color: '#ff8ba5' })
+      .text(GAME.WIDTH - 90, 27, '', { fontFamily: GAME.FONT, fontSize: '18px', color: '#ff8ba5' })
       .setOrigin(1, 0.5)
       .setDepth(DEPTH.hud);
 
     this.muteText = this.add
-      .text(GAME.WIDTH - 58, 27, audio.isMuted ? '🔇' : '🔊', {
+      .text(GAME.WIDTH - 56, 27, audio.isMuted ? '🔇' : '🔊', {
         fontFamily: GAME.FONT,
         fontSize: '16px',
         color: '#ffffff',
@@ -123,7 +130,6 @@ export class HudScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.pauseGame());
 
-    // Boss Health Bar (hidden unless Vault Sentinel is active)
     const bossBg = this.add.rectangle(0, 0, 280, 28, 0x09111a, 0.85).setStrokeStyle(1, 0x5ce1e6, 0.7);
     const bossTrack = this.add.rectangle(0, 6, 240, 8, 0x1e293b, 1).setOrigin(0.5);
     this.bossFill = this.add.rectangle(-120, 6, 240, 8, 0xff4d6d, 1).setOrigin(0, 0.5);
@@ -157,6 +163,7 @@ export class HudScene extends Phaser.Scene {
       .setAlpha(0);
 
     this.refreshStats();
+    this.refreshAssist();
     if (gameState.activeBoss) {
       this.refreshBoss({ active: true, ...gameState.activeBoss });
     }
@@ -166,6 +173,10 @@ export class HudScene extends Phaser.Scene {
       bus.on('crystals:changed', () => this.refreshStats()),
       bus.on('score:changed', () => this.refreshStats()),
       bus.on('lives:changed', () => this.refreshStats()),
+      bus.on('assist:changed', () => {
+        this.refreshStats();
+        this.refreshAssist();
+      }),
       bus.on('dash:changed', ({ ready }) => this.refreshDash(ready)),
       bus.on('mute:changed', ({ muted }) => this.muteText.setText(muted ? '🔇' : '🔊')),
       bus.on('boss:changed', (payload) => this.refreshBoss(payload)),
@@ -206,8 +217,16 @@ export class HudScene extends Phaser.Scene {
     this.crystalsText.setText(`${gameState.levelCrystals}/${gameState.totalLevelCrystals}`);
     this.scoreText.setText(`SCORE ${gameState.score}`);
     const filled = '♥'.repeat(gameState.lives);
-    const empty = '♡'.repeat(Math.max(0, 3 - gameState.lives));
+    const empty = '♡'.repeat(Math.max(0, gameState.maxLives - gameState.lives));
     this.livesText.setText(filled + empty);
+    this.livesText.setColor(gameState.lives === 1 ? '#ff4d6d' : '#ff8ba5');
+  }
+
+  private refreshAssist(): void {
+    const tags: string[] = [];
+    if (gameState.assist.extraLives) tags.push('5♥');
+    if (gameState.assist.slowMo) tags.push('80%');
+    this.assistTag.setText(tags.length > 0 ? `[${tags.join(' ')}]` : '');
   }
 
   private refreshDash(ready: boolean): void {

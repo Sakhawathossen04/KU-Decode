@@ -4,6 +4,7 @@ import { TUNING } from '@/config/physics';
 import { audio } from '@/core/audio';
 import { bus } from '@/core/EventBus';
 import { TEX } from '@/core/textures';
+import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
 import { approach } from '@/utils/math';
 import type { PlayerSpec } from '@/content/player';
@@ -18,8 +19,8 @@ export const PLAYER_ANIM = {
 
 /**
  * Character controller with acceleration, variable-height jumping, coyote time,
- * jump buffering, one-way platform drop-through (`S`/`ArrowDown`), air dash
- * (`Shift`/`X`/`K`), dust particles, and squash-and-stretch game feel.
+ * jump buffering, wall-slide & wall-jump, one-way platform drop-through (`S`/`↓`),
+ * air dash (`Shift`/`X`/`K`), dust particles, and squash-and-stretch game feel.
  */
 export class Player extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body;
@@ -29,6 +30,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   private coyote = 0;
   private buffer = 0;
+  private wallCoyote = 0;
+  private wallDir = 0;
+  private nextSlideSparkAt = 0;
+
   private jumpCutDone = true;
   private invulnUntil = 0;
   private facing = 1;
@@ -84,8 +89,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.body.setMaxVelocity(Math.max(TUNING.maxRun * 2.2, TUNING.dashSpeed), TUNING.maxFall);
 
-    // Landing feedback & ability refill.
+    // Landing feedback, combo reset, & ability refill.
     if (onGround && !this.wasOnGround) {
+      gameState.resetCombo();
       if (this.prevVy > 180) {
         this.squash(1.22, 0.8);
         this.spawnDust(this.x, this.body.bottom, 0xdbe7ff, 4);
@@ -93,6 +99,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
     if (onGround) {
       this.refillAbilities(false);
+      this.wallCoyote = 0;
     }
 
     // --- coyote time + jump buffer -------------------------------------
@@ -132,7 +139,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.spawnAfterimage();
         this.nextAfterimageAt = time + 34;
       }
-      // Allow jumping out of a dash cleanly.
       if (this.buffer > 0 && (this.coyote > 0 || this.tryAirJump())) {
         this.endDash();
         this.buffer = 0;
@@ -157,7 +163,25 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.setFlipX(dir < 0);
     }
 
-    // --- jump ------------------------------------------------------------
+    // --- wall slide detection ------------------------------------------
+    const pressingLeftWall = !onGround && this.body.blocked.left && input.left;
+    const pressingRightWall = !onGround && this.body.blocked.right && input.right;
+    if (pressingLeftWall || pressingRightWall) {
+      this.wallDir = pressingLeftWall ? -1 : 1;
+      this.wallCoyote = 115;
+      if (this.body.velocity.y > TUNING.wallSlideSpeed) {
+        this.body.setVelocityY(TUNING.wallSlideSpeed);
+        if (time >= this.nextSlideSparkAt) {
+          this.nextSlideSparkAt = time + 95;
+          const wallX = this.wallDir < 0 ? this.body.left : this.body.right;
+          this.spawnDust(wallX, this.y, 0xa7f3d0, 2);
+        }
+      }
+    } else {
+      this.wallCoyote = Math.max(0, this.wallCoyote - delta);
+    }
+
+    // --- jump (ground/coyote -> wall-jump -> double-jump) --------------
     if (this.buffer > 0) {
       if (this.coyote > 0) {
         this.body.setVelocityY(-TUNING.jumpVelocity);
@@ -167,6 +191,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.squash(0.84, 1.18);
         this.spawnDust(this.x, this.body.bottom, 0xdbe7ff, 4);
         audio.play('jump');
+      } else if (this.wallCoyote > 0 && this.wallDir !== 0) {
+        const pushDir = -this.wallDir;
+        this.body.setVelocity(pushDir * TUNING.wallJumpX, -TUNING.wallJumpY);
+        this.facing = pushDir;
+        this.setFlipX(pushDir < 0);
+        this.buffer = 0;
+        this.wallCoyote = 0;
+        this.jumpCutDone = false;
+        this.squash(0.84, 1.18);
+        this.spawnDust(this.x, this.y, 0x7ef2d0, 5);
+        audio.play('wallJump');
       } else if (this.tryAirJump()) {
         this.buffer = 0;
         this.jumpCutDone = false;
@@ -217,7 +252,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.squash(0.85, 1.16);
   }
 
-  /** Extension hook for extra air jumps (implemented by ForestHero in content/player.ts). */
   protected tryAirJump(): boolean {
     return false;
   }

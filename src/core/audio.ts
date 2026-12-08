@@ -3,9 +3,11 @@ import { bus } from '@/core/EventBus';
 export type SoundEffect =
   | 'jump'
   | 'doubleJump'
+  | 'wallJump'
   | 'dash'
   | 'coin'
   | 'crystal'
+  | 'heal'
   | 'stomp'
   | 'spring'
   | 'switch'
@@ -20,10 +22,7 @@ const MUTE_KEY = 'decodify.muted.v1';
 
 /**
  * Zero-dependency Web Audio API procedural synthesizer.
- *
- * Ships with zero external audio files so the game can never fail on missing
- * downloads or broken audio paths while still providing crisp retro SFX and a
- * toggleable ambient chiptune pulse.
+ * Supports combo pitch-scaling on stomps and persistent mute toggle.
  */
 class AudioSynth {
   private ctx: AudioContext | null = null;
@@ -76,7 +75,7 @@ class AudioSynth {
       const freq = notes[this.bgmStep % notes.length];
       this.bgmStep += 1;
       if (!freq) return;
-      this.tone(freq, 'triangle', 0.14, 0.028, freq * 0.99);
+      this.tone(freq, 'triangle', 0.14, 0.025, freq * 0.99);
     }, 220);
   }
 
@@ -86,7 +85,7 @@ class AudioSynth {
     this.bgmTimer = null;
   }
 
-  play(effect: SoundEffect): void {
+  play(effect: SoundEffect, combo = 1): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -95,12 +94,17 @@ class AudioSynth {
       return;
     }
 
+    const pitchScale = Math.min(1.6, 1 + Math.max(0, combo - 1) * 0.12);
+
     switch (effect) {
       case 'jump':
         this.tone(240, 'square', 0.11, 0.06, 520);
         break;
       case 'doubleJump':
         this.tone(420, 'triangle', 0.12, 0.08, 820);
+        break;
+      case 'wallJump':
+        this.tone(320, 'square', 0.09, 0.06, 680);
         break;
       case 'dash':
         this.tone(520, 'sawtooth', 0.11, 0.05, 160);
@@ -114,8 +118,12 @@ class AudioSynth {
         this.tone(830.61, 'triangle', 0.09, 0.08, 830.61, 0.06);
         this.tone(1174.66, 'triangle', 0.2, 0.09, 1318.51, 0.12);
         break;
+      case 'heal':
+        this.tone(523.25, 'sine', 0.09, 0.08, 659.25, 0);
+        this.tone(783.99, 'sine', 0.15, 0.08, 1046.5, 0.08);
+        break;
       case 'stomp':
-        this.tone(280, 'square', 0.1, 0.08, 95);
+        this.tone(280 * pitchScale, 'square', 0.1, 0.08, 95 * pitchScale);
         break;
       case 'spring':
         this.tone(240, 'triangle', 0.18, 0.09, 900);
