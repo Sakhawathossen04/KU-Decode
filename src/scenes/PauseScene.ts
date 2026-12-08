@@ -16,13 +16,14 @@ export class PauseScene extends Phaser.Scene {
   }
 
   create(data: { levelId?: string }): void {
+    this.scene.bringToTop();
     this.levelId = data.levelId ?? '1-1';
     this.buttons = [];
     this.selected = 0;
     input.clearTransient();
 
     this.add
-      .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x05080d, 0.8)
+      .rectangle(0, 0, GAME.WIDTH, GAME.HEIGHT, 0x05080d, 0.86)
       .setOrigin(0)
       .setScrollFactor(0)
       .setDepth(DEPTH.overlay - 1);
