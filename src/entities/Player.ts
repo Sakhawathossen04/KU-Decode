@@ -95,6 +95,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       if (this.prevVy > 180) {
         this.squash(1.22, 0.8);
         this.spawnDust(this.x, this.body.bottom, 0xdbe7ff, 4);
+        audio.play('land');
       }
     }
     if (onGround) {

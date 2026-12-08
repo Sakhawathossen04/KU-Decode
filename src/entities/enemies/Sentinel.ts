@@ -13,10 +13,15 @@ import type { GameScene } from '@/scenes/GameScene';
  * Cycles between Vulnerable phases (cyan aura) and Crimson Shield phases
  * (pulsing red ring aura), escalating movement speed as HP drops.
  */
+export interface SentinelOptions {
+  name?: string;
+  hp?: number;
+}
+
 export class Sentinel extends Enemy {
-  readonly bossName = 'Vault Sentinel';
-  readonly maxHp = 3;
-  hp = 3;
+  readonly bossName: string;
+  readonly maxHp: number;
+  hp: number;
 
   private dir = -1;
   private shielded = false;
@@ -24,8 +29,11 @@ export class Sentinel extends Enemy {
   private hurtUntil = 0;
   private aura: Phaser.GameObjects.Arc;
 
-  constructor(scene: GameScene, x: number, y: number) {
+  constructor(scene: GameScene, x: number, y: number, options: SentinelOptions = {}) {
     super(scene, x, y - 8, TEX.sentinel, 0);
+    this.bossName = options.name ?? 'Vault Sentinel';
+    this.maxHp = Math.max(1, Math.round(options.hp ?? 3));
+    this.hp = this.maxHp;
     this.body.setSize(34, 38);
     this.body.setOffset(7, 9);
     this.speed = 82;

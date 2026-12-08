@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
+import { MUSIC } from '@/core/assets';
 import { audio } from '@/core/audio';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
@@ -151,6 +152,7 @@ export class PauseScene extends Phaser.Scene {
   }
 
   private restart(): void {
+    audio.stopSfx();
     gameState.restartCurrentLevel();
     const manager = this.scene.manager;
     manager.stop(SCENES.PAUSE);
@@ -160,6 +162,8 @@ export class PauseScene extends Phaser.Scene {
   }
 
   private quit(): void {
+    audio.stopSfx();
+    audio.startMusic(MUSIC.title);
     const manager = this.scene.manager;
     manager.stop(SCENES.PAUSE);
     manager.stop(SCENES.HUD);

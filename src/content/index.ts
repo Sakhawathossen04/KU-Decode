@@ -6,6 +6,7 @@ import { DashCrystal } from '@/entities/DashCrystal';
 import { DataCrystal } from '@/entities/DataCrystal';
 import { Goal } from '@/entities/Goal';
 import { Heart } from '@/entities/Heart';
+import { JowarFerry } from '@/entities/JowarFerry';
 import { MovingPlatform } from '@/entities/MovingPlatform';
 import { Npc } from '@/entities/Npc';
 import { LaserGate, Switch } from '@/entities/SwitchGate';
@@ -29,6 +30,13 @@ registerEntity('platform.moving', (scene, spec) => {
     dx: Number(spec.dx ?? 0),
     dy: Number(spec.dy ?? 0),
     speed: Number(spec.speed ?? 80),
+  });
+});
+
+registerEntity('ferry.jowar', (scene, spec) => {
+  return new JowarFerry(scene, spec.x, spec.y, {
+    dx: Number(spec.dx ?? 8),
+    speed: Number(spec.speed ?? 78),
   });
 });
 
@@ -64,7 +72,12 @@ registerEntity('enemy.drone', (scene, spec) => {
 });
 
 registerEntity('enemy.stalker', (scene, spec) => new Stalker(scene, spec.x, spec.y));
-registerEntity('enemy.sentinel', (scene, spec) => new Sentinel(scene, spec.x, spec.y));
+registerEntity('enemy.sentinel', (scene, spec) => {
+  return new Sentinel(scene, spec.x, spec.y, {
+    name: typeof spec.name === 'string' ? spec.name : undefined,
+    hp: typeof spec.hp === 'number' ? spec.hp : undefined,
+  });
+});
 
 registerEntity('npc.vesper', (scene, spec) => {
   const defaultLines = [

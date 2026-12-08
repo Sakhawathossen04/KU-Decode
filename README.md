@@ -5,7 +5,7 @@
 > **Live Build:** https://ku-decode.vercel.app  
 > **Stack:** Phaser 3, TypeScript, Vite, Vitest, Playwright
 
-**Decodify** has been transformed from the 2-level starter into a 2-world, 5-stage precision platformer featuring Wall-Slide & Wall-Jump, Double Jump, Air Dash, original puzzle & combat mechanics, combo popups, S/A/B/C Speedrun Ranks, Pause Assist Accessibility toggles, procedural Web Audio SFX/music, theme-matched Canvas pixel art, and non-blocking Track E AI features with deterministic offline fallbacks.
+**Decodify** has been expanded from the 2-level starter into a **3-world, 9-stage precision platformer** (plus procedural Track E AI Cipher Room = **10 playable routes**) featuring Wall-Slide & Wall-Jump, Double Jump, Air Dash, timed **Jowar Ferry** river crossings, puzzle gates, Sentinel bosses, combo popups, S/A/B/C Speedrun Ranks, Pause Assist Accessibility toggles, clean single-channel `.ogg` audio with Web Audio fallback, layered pixel-art backdrops, and guaranteed offline AI fallbacks.
 
 ---
 
@@ -36,9 +36,15 @@ Touch devices automatically get on-screen Left, Right, Down, Dash (`⚡`), and J
 2. **`1-2` — The Toolkit (`dusk`):** Expanded with a Terminal Switch + Laser Gate puzzle, mid-air Dash Refill Crystals, and aerial Drone patrols alongside the Moving Platform and Spring.
 3. **`1-3` — Canopy Ascent (`cave`):** Vertical-horizontal climb featuring Crumble Platforms, Heart pickup, moving elevators, Drone hazards, Wall-Jump walls, and mid-air dash chains.
 
-### World 2 · BlackForest Core
+### World 2 · Rupsha Twilight
 4. **`2-1` — Shadow Pines (`blackforest`):** Custom dark forest theme with pine silhouettes, twinkling stars, drifting fireflies, NPC **Vesper**, lunging **Stalker** enemies, Heart pickup, and multi-route puzzle gates.
-5. **`2-2` — The Cipher Vault (`vault`):** Neon cyber-vault finale featuring Dash Orb chains, NPC **Cipher**, Heart pickup, and a **3-HP Vault Sentinel mini-boss** (with pulsing shield aura & phase escalation) whose defeat drops the final Laser Gate to the victory finale.
+5. **`2-2` — The Cipher Vault (`vault`):** Neon cyber-vault arena featuring Dash Orb chains, NPC **Cipher**, Heart pickup, and a **3-HP Vault Sentinel mini-boss** with pulsing crimson shield aura & phase escalation.
+6. **`2-3` — Rupsha Crossing (`river`):** Twilight waterfront stage featuring the timed **Jowar Ferry (`ferry.jowar`)** with gold/coral dock lamps and `Down`/`S` dock signaling, NPC **Majhi**, airborne Drone patrols, and pier lock Gate `[R]`.
+
+### World 3 · BlackForest Citadel
+7. **`3-1` — Switchyard Tide (`river`):** Dual timed ferry crossings combined with a vertical Wall-Jump tower, Dash Refill chain, crumbling river piers, and Laser Gate `[A]`.
+8. **`3-2` — Shattered Spires (`blackforest`):** Precision aerial crumble bridge & moving elevator gauntlet paired with twin security switches (`[1]`, `[2]`), Stalkers, and Dash Refill chains.
+9. **`3-3` — Apex Citadel Finale (`vault`):** 3-act campaign climax combining a harbor ferry crossing, Switch `[K]` ascent, and a **4-HP Apex Sentinel boss fight** unlocking the final Liberation Gate.
 
 ### Track E · AI Cipher Room (`ai-<seed>`)
 - Accessible from Level Select (`G` or clicking the **AI Cipher Room** card).
@@ -50,26 +56,23 @@ Touch devices automatically get on-screen Left, Right, Down, Dash (`⚡`), and J
 ### Original Mechanics & Polish
 - **Hero Abilities (`src/entities/Player.ts`, `src/content/player.ts`):** Variable-height Jump, Wall-Slide & Wall-Jump, Double Jump (`tryAirJump`), horizontal Air Dash (`Shift`/`X`/`K`) with afterimage trails, dust particles, squash-and-stretch tweens, and micro-hitstop.
 - **Custom Entities (`src/entities/`):**
+  - `JowarFerry` (`ferry.jowar`) with `FerrySchedule` timing (`BOARD` gold lamp -> `LAST CALL` coral warning -> `CROSSING`/`RETURNING`), `Down`/`S` dock signaling, and `+100` Perfect Boarding bonus.
   - `Checkpoint` (`checkpoint`), `DataCrystal` (`crystal`, 3 per stage), `Heart` (`heart`, +1 life), `Switch` & `LaserGate` (`switch`, `gate`), `CrumblePlatform` (`platform.crumble`), and `DashCrystal` (`dash.refill`).
-- **Original Enemies (`src/entities/enemies/`):** `Drone` (`enemy.drone`), `Stalker` (`enemy.stalker`), and the 3-HP `Vault Sentinel` mini-boss (`enemy.sentinel`) with live HUD health bar & visual crimson shield aura.
-- **Feedback, Ranks & Accessibility (`src/core/popups.ts`, `src/scenes/PauseScene.ts`, `src/scenes/ResultScene.ts`):**
-  - Air-stomp combo multipliers (`2x`, `3x`, `4x`) with floating world popups and rising stomp audio pitch.
-  - S / A / B / C Clear Rank badges saved per level in `SaveManager` v2 alongside best clear times and crystal counts.
-  - Track D **Assist Mode** toggles in Pause (`5 Max Lives` and `80% Practice Speed`) persisted across runs.
+- **Original Enemies (`src/entities/enemies/`):** `Drone` (`enemy.drone`), `Stalker` (`enemy.stalker`), and parameterized `Sentinel` bosses (`3-HP Vault Sentinel` in `2-2` and `4-HP Apex Sentinel` in `3-3`) with live HUD health bar & crimson shield aura.
+- **Clean Single-Channel Audio (`src/core/audio.ts`, `src/core/assets.ts`):** Plays one looping `.ogg` music track matched to each world/theme plus rate-limited (`MIN_GAP_MS`) single-instance `.ogg` sound effects (stopping overlapping/duplicate cues cleanly, zero voice clip stacking, clean teardown on death/restart, and automatic Web Audio synth fallback).
 
-### Starter Bugs Fixed
-1. **`LevelSelectScene` Stale Card Array & Key Capture Conflict:** Reset `this.cards` in `create()`, removed `InputManager` `preventDefault()` conflict with Phaser menu keys (`addCapture` moved cleanly to `BootScene`), and built a 2-world responsive grid with `← → ↑ ↓` and `W/A/S/D` support.
-2. **Coin/Score Restart Exploit (`GameState`):** Added level-start rollback snapshots on `R` / non-checkpoint restarts.
-3. **One-Way Platform Drop-Through:** Wired `input.down` (`S` / `↓`) into `GameScene`'s `oneways` `processCallback`.
-4. **Tuning Panel & HUD Overlap:** Repositioned `TuningPanel` below the 54 px HUD top bar.
-5. **Boss Bar Initialization Sync & Toast Timer Race:** Synced initial `activeBoss` state on `HudScene.create()` and cancelled superseded toast timers.
-6. **Moving Platform Downward Carry:** Smoothed vertical rider stickiness in `carryRiders()`.
+### Bug Fixes Applied (Starter & QA Visual Audit)
+1. **Sound Toggle Label & State Sync:** Replaced broken `"শব্দ; ♪"` punctuation/desync with crisp clickable `Sound: ON/OFF [M]` (`TitleScene`) and `SFX ON/OFF` pill (`HudScene`), synced with `localStorage`.
+2. **Eliminated Overlapping Audio & Death Leak:** Replaced multi-channel/voice overlapping playback with a single music loop handle (`currentMusic`) and rate-limited single-instance SFX channels (`stopSfx()` on death, restart, and quit).
+3. **Top-Anchored Non-Obstructive Toasts:** Repositioned HUD hint/event toasts beneath the top bar (`y = 66` / `98` below boss bar) instead of bottom screen so ground hazards and NPC dialogue bubbles are never covered.
+4. **Clean Parallax Backdrops Without Mid-Air Clutter:** Layered pixel-art far horizon backdrops cleanly (`bg-village-far.png`, `bg-river-far.png`, `bg-forest-far.png`) with crisp silhouette hills/canopies while excluding noisy mid-air prop overlays.
+5. **Responsive 3-World Level Select & Starter Fixes:** Fixed `LevelSelectScene` stale arrays & row wrapping (`moveRow % WORLDS.length`), prevented Coin/Score restart farming (`GameState`), enabled `S`/`↓` one-way drop-through, separated `TuningPanel` from HUD bar, and added `5♥` / `80% Speed` Assist accessibility toggles.
 
 ---
 
 ## Audio & Art Credits
-- **Graphics (`src/core/textures.ts`, `src/core/background.ts`):** 100% procedural HTML5 Canvas 2D pixel art and theme-matched parallax layers created for this submission. Zero external image dependencies.
-- **Audio (`src/core/audio.ts`):** 100% procedural Web Audio API synthesizer generating retro SFX (including combo-pitched stomps) and toggleable ambient BGM with zero external audio files (`M` mute persisted in `localStorage`).
+- **Backdrop Art, Ferry Sprite & `.ogg` Audio (`public/assets/`, `public/audio/`):** Selected clean original generated backdrops (`bg-village-far.png`, `bg-river-far.png`, `bg-forest-far.png`), `ferry.png`, 6 ambient music loops (`music-*.ogg`), and 15 single-cue `.ogg` SFX adopted cleanly from [`Forwork8/Decodify_Starter`](https://github.com/Forwork8/Decodify_Starter).
+- **Procedural Sprites & Synth Engine (`src/core/textures.ts`, `src/core/background.ts`, `src/core/audio.ts`):** Custom Canvas 2D tilesets across all themes (including `river`, `blackforest`, `vault`), hero/enemy sprite sheets, parallax silhouettes/fireflies, and Web Audio synthesizer fallback.
 
 ---
 

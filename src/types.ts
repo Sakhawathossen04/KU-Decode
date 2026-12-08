@@ -49,7 +49,7 @@ export interface LevelDef {
   hint?: string;
 }
 
-export type ThemeName = 'meadow' | 'cave' | 'dusk' | 'blackforest' | 'vault';
+export type ThemeName = 'meadow' | 'cave' | 'dusk' | 'river' | 'blackforest' | 'vault';
 
 export type ClearRank = 'S' | 'A' | 'B' | 'C';
 
@@ -60,6 +60,8 @@ export interface Theme {
   hillNear: number;
   cloud: number;
   accent: number;
+  backdrop?: string;
+  music?: string;
   stars?: boolean;
   fireflies?: boolean;
   forestSilhouettes?: boolean;
@@ -78,6 +80,9 @@ export interface GameEvents {
   'checkpoint:reached': { x: number; y: number };
   'switch:toggled': { channel: string; active: boolean };
   'boss:changed': { active: boolean; name: string; hp: number; maxHp: number };
+  'ferry:boarded': { perfect: boolean };
+  'ferry:crossed': { levelId: string; first: boolean };
+  'ferry:missed': { levelId: string };
   'level:started': {
     levelId: string;
     name: string;

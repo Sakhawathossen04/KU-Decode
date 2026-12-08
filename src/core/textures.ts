@@ -77,6 +77,15 @@ const TILE_PALETTES: Record<ThemeName, TilePalette> = {
     onewayMain: '#8c5578',
     onewayLight: '#bf7aa6',
   },
+  river: {
+    topMain: '#28828c',
+    topLight: '#5ce1e6',
+    dirtBase: '#1b2d3b',
+    dirtDark: '#101d28',
+    onewayMain: '#9e6a45',
+    onewayLight: '#e8b982',
+    rune: 'rgba(92, 225, 230, 0.28)',
+  },
   blackforest: {
     topMain: '#1f7a62',
     topLight: '#4de8b4',

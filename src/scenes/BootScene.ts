@@ -2,12 +2,14 @@ import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
 import { loadTuningOverrides } from '@/config/physics';
 import { resolveTheme } from '@/config/theme';
+import { AUDIO_FILES, IMAGES, MUSIC } from '@/core/assets';
 import { registerAnimations } from '@/core/animations';
 import { audio } from '@/core/audio';
 import { createBackground } from '@/core/background';
 import { createGameTextures, TEX } from '@/core/textures';
 import { PLAYER_SPEC } from '@/content/player';
 import { save } from '@/systems/SaveManager';
+import { Button } from '@/ui/Button';
 
 /**
  * Boot: build the generated art, configure global captures, and restore tuning.
@@ -40,10 +42,34 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // External assets in `public/assets/` can be preloaded here if desired.
+    const cx = GAME.WIDTH / 2;
+    this.add.rectangle(cx, 264, 340, 8, 0x16242e).setOrigin(0.5);
+    const bar = this.add.rectangle(cx - 170, 264, 8, 12, 0x4de8b4).setOrigin(0, 0.5);
+    const label = this.add
+      .text(cx, 238, 'LOADING DECODIFY…', {
+        fontFamily: GAME.MONO,
+        fontSize: '13px',
+        color: '#dbe7ff',
+      })
+      .setOrigin(0.5);
+    this.load.on('progress', (value: number) => {
+      bar.width = 8 + 332 * value;
+    });
+
+    for (const image of IMAGES) {
+      this.load.image(image.key, image.path);
+    }
+    for (const file of AUDIO_FILES) {
+      this.load.audio(file.key, file.path);
+    }
+
+    this.load.once('complete', () => {
+      label.destroy();
+    });
   }
 
   create(): void {
+    audio.bindSoundManager(this.sound);
     registerAnimations(this, PLAYER_SPEC);
     this.scene.start(SCENES.TITLE);
   }
@@ -52,6 +78,7 @@ export class PreloadScene extends Phaser.Scene {
 export class TitleScene extends Phaser.Scene {
   private resetArmed = false;
   private footer!: Phaser.GameObjects.Text;
+  private soundBtn?: Button;
 
   constructor() {
     super(SCENES.TITLE);
@@ -89,18 +116,27 @@ export class TitleScene extends Phaser.Scene {
       .setDepth(DEPTH.overlay);
 
     this.add
-      .rectangle(centerX, 218, 430, 24, 0x091418, 0.72)
+      .rectangle(centerX, 218, 520, 24, 0x091418, 0.78)
       .setStrokeStyle(1, 0x4de8b4, 0.35)
       .setDepth(DEPTH.overlay - 1);
 
     this.add
-      .text(centerX, 218, '2 WORLDS  ·  5 STAGES  ·  WALL-JUMP & AIR-DASH  ·  AI CIPHER ROOM', {
+      .text(centerX, 218, '3 WORLDS  ·  9 STAGES  ·  FERRY CROSSINGS  ·  AIR-DASH  ·  AI ROOM', {
         fontFamily: GAME.MONO,
         fontSize: '10px',
         color: '#dbe7ff',
       })
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
+
+    this.soundBtn = new Button(this, GAME.WIDTH - 96, 36, this.soundButtonText(), {
+      width: 148,
+      height: 32,
+      onClick: () => {
+        audio.toggleMute();
+        this.soundBtn?.setLabel(this.soundButtonText());
+      },
+    });
 
     // Decorative orbiting Data Crystals flanking the hero
     const leftCrystal = this.add.image(centerX - 110, 294, TEX.crystal).setScale(1.6).setDepth(DEPTH.overlay);
@@ -185,18 +221,26 @@ export class TitleScene extends Phaser.Scene {
 
     this.input.keyboard?.on('keydown-ENTER', () => this.play());
     this.input.keyboard?.on('keydown-SPACE', () => this.play());
-    this.input.once('pointerdown', () => this.play());
+    this.input.on('pointerdown', (_ptr: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
+      if (currentlyOver.length === 0) this.play();
+    });
+    prompt.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.play());
     this.input.keyboard?.on('keydown-R', () => this.resetProgress());
     this.input.keyboard?.on('keydown-M', () => {
       audio.unlock();
       audio.toggleMute();
+      this.soundBtn?.setLabel(this.soundButtonText());
     });
+  }
+
+  private soundButtonText(): string {
+    return audio.isMuted ? 'Sound: OFF [M]' : 'Sound: ON [M]';
   }
 
   private play(): void {
     audio.unlock();
     audio.play('ui');
-    audio.startMusic();
+    audio.startMusic(MUSIC.title);
     this.scene.start(SCENES.LEVEL_SELECT);
   }
 

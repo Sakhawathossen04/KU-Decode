@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
+import { MUSIC } from '@/core/assets';
 import { audio } from '@/core/audio';
 import { bus } from '@/core/EventBus';
 import { TEX } from '@/core/textures';
@@ -32,6 +33,12 @@ export class ResultScene extends Phaser.Scene {
     this.selected = 0;
 
     const complete = data.outcome === 'complete';
+    audio.stopSfx();
+    if (complete) {
+      audio.startMusic(MUSIC.home);
+    } else {
+      audio.stopMusic();
+    }
     const level = getLevel(data.levelId);
     const next = nextLevel(data.levelId);
     const best = save.bestFor(data.levelId);

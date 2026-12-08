@@ -91,9 +91,9 @@ export class HudScene extends Phaser.Scene {
       .setDepth(DEPTH.hud);
 
     this.dashText = this.add
-      .text(GAME.WIDTH - 216, 27, '⚡ DASH', {
+      .text(GAME.WIDTH - 246, 27, 'DASH RDY', {
         fontFamily: GAME.MONO,
-        fontSize: '12px',
+        fontSize: '11px',
         fontStyle: 'bold',
         color: '#4de8b4',
       })
@@ -101,15 +101,18 @@ export class HudScene extends Phaser.Scene {
       .setDepth(DEPTH.hud);
 
     this.livesText = this.add
-      .text(GAME.WIDTH - 90, 27, '', { fontFamily: GAME.FONT, fontSize: '18px', color: '#ff8ba5' })
+      .text(GAME.WIDTH - 134, 27, '', { fontFamily: GAME.FONT, fontSize: '17px', color: '#ff8ba5' })
       .setOrigin(1, 0.5)
       .setDepth(DEPTH.hud);
 
     this.muteText = this.add
-      .text(GAME.WIDTH - 56, 27, audio.isMuted ? '🔇' : '🔊', {
-        fontFamily: GAME.FONT,
-        fontSize: '16px',
-        color: '#ffffff',
+      .text(GAME.WIDTH - 80, 27, audio.isMuted ? 'SFX OFF' : 'SFX ON', {
+        fontFamily: GAME.MONO,
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: audio.isMuted ? '#fca5a5' : '#7ef2d0',
+        backgroundColor: '#13202acc',
+        padding: { x: 6, y: 4 },
       })
       .setOrigin(0.5)
       .setDepth(DEPTH.hud)
@@ -120,7 +123,7 @@ export class HudScene extends Phaser.Scene {
       });
 
     this.add
-      .text(GAME.WIDTH - 24, 27, '❚❚', {
+      .text(GAME.WIDTH - 22, 27, '❚❚', {
         fontFamily: GAME.MONO,
         fontSize: '16px',
         color: '#ffffff',
@@ -148,17 +151,19 @@ export class HudScene extends Phaser.Scene {
       .setDepth(DEPTH.hud)
       .setVisible(false);
 
+    // Position toast right below top HUD (never over ground hazards or NPC dialogue bubbles).
     this.toast = this.add
-      .text(GAME.WIDTH / 2, GAME.HEIGHT - 58, '', {
+      .text(GAME.WIDTH / 2, 74, '', {
         fontFamily: GAME.FONT,
-        fontSize: '14px',
-        color: '#ffffff',
-        backgroundColor: '#09111add',
-        padding: { x: 14, y: 8 },
+        fontSize: '13px',
+        color: '#f4f8ff',
+        backgroundColor: '#09111ae2',
+        padding: { x: 14, y: 6 },
         align: 'center',
-        wordWrap: { width: 640 },
+        wordWrap: { width: 620 },
       })
-      .setOrigin(0.5)
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0)
       .setDepth(DEPTH.hud)
       .setAlpha(0);
 
@@ -178,7 +183,11 @@ export class HudScene extends Phaser.Scene {
         this.refreshAssist();
       }),
       bus.on('dash:changed', ({ ready }) => this.refreshDash(ready)),
-      bus.on('mute:changed', ({ muted }) => this.muteText.setText(muted ? '🔇' : '🔊')),
+      bus.on('mute:changed', ({ muted }) => {
+        this.muteText
+          .setText(muted ? 'SFX OFF' : 'SFX ON')
+          .setColor(muted ? '#fca5a5' : '#7ef2d0');
+      }),
       bus.on('boss:changed', (payload) => this.refreshBoss(payload)),
       bus.on('toast', ({ text }) => {
         if (text) this.showToast(text);
@@ -232,13 +241,14 @@ export class HudScene extends Phaser.Scene {
   private refreshDash(ready: boolean): void {
     if (!this.dashText) return;
     this.dashText
-      .setText(ready ? '⚡ DASH' : '⚡ ...')
+      .setText(ready ? 'DASH RDY' : 'DASH ...')
       .setColor(ready ? '#4de8b4' : '#64748b');
   }
 
   private refreshBoss(payload: { active: boolean; name: string; hp: number; maxHp: number }): void {
     if (!this.bossContainer) return;
     this.bossContainer.setVisible(payload.active);
+    this.toast?.setY(payload.active ? 98 : 66);
     if (!payload.active) return;
     this.bossLabel.setText(`${payload.name.toUpperCase()}  (${payload.hp}/${payload.maxHp})`);
     const ratio = payload.maxHp > 0 ? Math.max(0, payload.hp / payload.maxHp) : 0;
@@ -248,6 +258,7 @@ export class HudScene extends Phaser.Scene {
   private showToast(text: string): void {
     this.toastTimer?.remove(false);
     this.tweens.killTweensOf(this.toast);
+    this.toast.setY(this.bossContainer?.visible ? 98 : 66);
     this.toast.setText(text).setAlpha(0);
 
     this.tweens.add({
@@ -255,8 +266,8 @@ export class HudScene extends Phaser.Scene {
       alpha: 1,
       duration: 180,
       onComplete: () => {
-        this.toastTimer = this.time.delayedCall(3800, () => {
-          this.tweens.add({ targets: this.toast, alpha: 0, duration: 360 });
+        this.toastTimer = this.time.delayedCall(3400, () => {
+          this.tweens.add({ targets: this.toast, alpha: 0, duration: 320 });
         });
       },
     });

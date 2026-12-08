@@ -166,3 +166,52 @@ test('U unlocks all stages, 2-2 spawns Vault Sentinel boss, and G launches AI Ci
 
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('World 2 Ferry (2-3 via Digit6) and World 3 Apex Finale (3-3 via Digit9) load cleanly with 0 errors', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await bootToTitle(page);
+
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(350);
+  await page.keyboard.press('u');
+  await page.waitForTimeout(350);
+
+  // Quick-play level 6 (2-3 Rupsha Crossing with JowarFerry)
+  await page.keyboard.press('Digit6');
+  await page.waitForFunction(
+    () => {
+      const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
+      const scene = game.scene.getScene('Game');
+      return game.scene.isActive('Game') && scene?.levelDef?.id === '2-3';
+    },
+    null,
+    { timeout: 8000 },
+  );
+  expect(await activeScenes(page)).toContain('Hud');
+
+  // Return to LevelSelect via Pause -> Q, then quick-play level 9 (3-3 Apex Citadel Finale)
+  await page.keyboard.press('p');
+  await page.waitForTimeout(250);
+  await page.keyboard.press('q');
+  await page.waitForTimeout(350);
+
+  await page.keyboard.press('Digit9');
+  await page.waitForFunction(
+    () => {
+      const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
+      const scene = game.scene.getScene('Game');
+      return game.scene.isActive('Game') && scene?.levelDef?.id === '3-3';
+    },
+    null,
+    { timeout: 8000 },
+  );
+
+  const finaleHud = await page.evaluate(() => {
+    const game = (window as { __DECODIFY__?: any }).__DECODIFY__;
+    return game.scene.isActive('Hud') && game.scene.getScene('Hud')?.bossContainer?.visible === true;
+  });
+  expect(finaleHud).toBe(true);
+  expect(errors, errors.join('\n')).toEqual([]);
+});

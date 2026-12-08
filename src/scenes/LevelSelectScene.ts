@@ -62,47 +62,50 @@ export class LevelSelectScene extends Phaser.Scene {
     }
 
     this.add
-      .text(GAME.WIDTH / 2, 42, 'Choose a Level', {
+      .text(GAME.WIDTH / 2, 30, 'Choose a Level', {
         fontFamily: GAME.FONT,
-        fontSize: '36px',
+        fontSize: '30px',
         fontStyle: 'bold',
         color: '#ffffff',
         stroke: '#091418',
-        strokeThickness: 8,
+        strokeThickness: 7,
       })
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
     this.add
-      .rectangle(GAME.WIDTH / 2, 82, 520, 26, 0x091418, 0.78)
+      .rectangle(GAME.WIDTH / 2, 62, 560, 22, 0x091418, 0.78)
       .setStrokeStyle(1, 0x4de8b4, 0.3)
       .setDepth(DEPTH.overlay - 1);
 
     this.add
       .text(
         GAME.WIDTH / 2,
-        82,
+        62,
         `Campaign: ${cleared}/${allStages.length} Cleared  ·  ◆ ${foundCrystals}/${totalCrystals} Crystals  ·  [G] AI Room`,
         {
           fontFamily: GAME.MONO,
-          fontSize: '12px',
+          fontSize: '11.5px',
           color: '#dbe7ff',
         },
       )
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
 
-    const rowYs = [194, 366];
-    const cardW = 228;
-    const cardH = 122;
-    const gap = 24;
+    const rowYs = [150, 266, 382];
+    const cardH = 88;
 
     WORLDS.forEach((world, worldIndex) => {
-      const y = rowYs[worldIndex] ?? 194 + worldIndex * 172;
+      const y = rowYs[worldIndex] ?? 150 + worldIndex * 116;
+      const isLastWorld = worldIndex === WORLDS.length - 1;
+      const slots = isLastWorld ? world.levels.length + 1 : world.levels.length;
+      const cardW = slots >= 4 ? 204 : 216;
+      const gap = slots >= 4 ? 14 : 18;
+
       this.add
-        .text(GAME.WIDTH / 2, y - cardH / 2 - 20, world.name, {
+        .text(GAME.WIDTH / 2, y - cardH / 2 - 14, world.name, {
           fontFamily: GAME.MONO,
-          fontSize: '13px',
+          fontSize: '12px',
           fontStyle: 'bold',
           color: '#ffd166',
           stroke: '#091418',
@@ -111,7 +114,6 @@ export class LevelSelectScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setDepth(DEPTH.overlay);
 
-      const slots = worldIndex === 1 ? world.levels.length + 1 : world.levels.length;
       const totalWidth = slots * cardW + (slots - 1) * gap;
       const startX = GAME.WIDTH / 2 - totalWidth / 2 + cardW / 2;
 
@@ -120,23 +122,23 @@ export class LevelSelectScene extends Phaser.Scene {
         this.createLevelCard(level, worldIndex, x, y, cardW, cardH);
       });
 
-      if (worldIndex === 1) {
+      if (isLastWorld) {
         const aiX = startX + world.levels.length * (cardW + gap);
         this.createAiCard(worldIndex, aiX, y, cardW, cardH);
       }
     });
 
     this.add
-      .rectangle(GAME.WIDTH / 2, GAME.HEIGHT - 28, 840, 28, 0x091117, 0.82)
+      .rectangle(GAME.WIDTH / 2, GAME.HEIGHT - 24, 860, 26, 0x091117, 0.84)
       .setStrokeStyle(1, 0xffffff, 0.14)
       .setDepth(DEPTH.overlay - 1);
 
     this.add
       .text(
         GAME.WIDTH / 2,
-        GAME.HEIGHT - 28,
-        '← → ↑ ↓ select   ·   ENTER play   ·   1-5 quick play   ·   G AI room   ·   U unlock all   ·   ESC back',
-        { fontFamily: GAME.MONO, fontSize: '12px', color: '#e2eeff' },
+        GAME.HEIGHT - 24,
+        '← → ↑ ↓ select   ·   ENTER play   ·   1-9 quick play   ·   G AI room   ·   U unlock all   ·   ESC back',
+        { fontFamily: GAME.MONO, fontSize: '11.5px', color: '#e2eeff' },
       )
       .setOrigin(0.5)
       .setDepth(DEPTH.overlay);
@@ -196,29 +198,29 @@ export class LevelSelectScene extends Phaser.Scene {
     frame.setStrokeStyle(2, 0xffffff, 0.22);
 
     const number = this.add
-      .text(-width / 2 + 12, -height / 2 + 10, level.id, {
+      .text(-width / 2 + 10, -height / 2 + 7, level.id, {
         fontFamily: GAME.MONO,
-        fontSize: '12px',
+        fontSize: '11px',
         color: '#9fb4cc',
       })
       .setOrigin(0, 0);
 
     const themeLabel = this.add
-      .text(width / 2 - 12, -height / 2 + 10, (level.theme ?? 'meadow').toUpperCase(), {
+      .text(width / 2 - 10, -height / 2 + 7, (level.theme ?? 'meadow').toUpperCase(), {
         fontFamily: GAME.MONO,
-        fontSize: '10px',
+        fontSize: '9.5px',
         color: '#4de8b4',
       })
       .setOrigin(1, 0);
 
     const name = this.add
-      .text(0, -14, level.name, {
+      .text(0, -10, level.name, {
         fontFamily: GAME.FONT,
-        fontSize: '19px',
+        fontSize: '15.5px',
         fontStyle: 'bold',
         color: unlocked ? '#ffffff' : '#7d8ea6',
         align: 'center',
-        wordWrap: { width: width - 24 },
+        wordWrap: { width: width - 18 },
       })
       .setOrigin(0.5);
 
@@ -231,11 +233,11 @@ export class LevelSelectScene extends Phaser.Scene {
     const stats = this.add
       .text(
         0,
-        18,
+        12,
         best ? `${best.coins}c · ${best.score}pt${crystalLabel}${timeLabel}` : 'not played yet',
         {
           fontFamily: GAME.MONO,
-          fontSize: '11px',
+          fontSize: '10px',
           color: '#b9c9dd',
           align: 'center',
         },
@@ -243,9 +245,9 @@ export class LevelSelectScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const badge = this.add
-      .text(best?.rank ? -24 : 0, height / 2 - 18, unlocked ? 'PLAY' : 'LOCKED', {
+      .text(best?.rank ? -24 : 0, height / 2 - 13, unlocked ? 'PLAY' : 'LOCKED', {
         fontFamily: GAME.FONT,
-        fontSize: '13px',
+        fontSize: '11.5px',
         fontStyle: 'bold',
         color: unlocked ? '#7ef2d0' : '#f28b82',
       })
@@ -254,9 +256,9 @@ export class LevelSelectScene extends Phaser.Scene {
     const children: Phaser.GameObjects.GameObject[] = [frame, number, themeLabel, name, stats, badge];
     if (best?.rank) {
       const rankPill = this.add
-        .text(width / 2 - 14, height / 2 - 18, `RANK ${best.rank}`, {
+        .text(width / 2 - 10, height / 2 - 13, `RANK ${best.rank}`, {
           fontFamily: GAME.MONO,
-          fontSize: '11px',
+          fontSize: '10px',
           fontStyle: 'bold',
           color: RANK_COLORS[best.rank],
         })
@@ -283,9 +285,9 @@ export class LevelSelectScene extends Phaser.Scene {
     frame.setStrokeStyle(2, 0x5ce1e6, 0.55);
 
     const tag = this.add
-      .text(0, -height / 2 + 12, 'TRACK E · AI / SEEDED', {
+      .text(0, -height / 2 + 8, 'TRACK E · AI / SEEDED', {
         fontFamily: GAME.MONO,
-        fontSize: '10px',
+        fontSize: '9.5px',
         color: '#5ce1e6',
       })
       .setOrigin(0.5, 0);
@@ -293,24 +295,24 @@ export class LevelSelectScene extends Phaser.Scene {
     const name = this.add
       .text(0, -10, 'AI Cipher Room', {
         fontFamily: GAME.FONT,
-        fontSize: '19px',
+        fontSize: '15.5px',
         fontStyle: 'bold',
         color: '#ffffff',
       })
       .setOrigin(0.5);
 
     const desc = this.add
-      .text(0, 17, 'Dynamic layout + offline fallback', {
+      .text(0, 11, 'Dynamic layout + offline fallback', {
         fontFamily: GAME.MONO,
-        fontSize: '11px',
+        fontSize: '9.5px',
         color: '#b9c9dd',
       })
       .setOrigin(0.5);
 
     const badge = this.add
-      .text(0, height / 2 - 18, 'GENERATE [G]', {
+      .text(0, height / 2 - 13, 'GENERATE [G]', {
         fontFamily: GAME.FONT,
-        fontSize: '13px',
+        fontSize: '11.5px',
         fontStyle: 'bold',
         color: '#ffd166',
       })
@@ -354,7 +356,8 @@ export class LevelSelectScene extends Phaser.Scene {
   private moveRow(deltaRow: number): void {
     const current = this.cards[this.selected];
     if (!current) return;
-    const targetRow = (current.row + deltaRow + 2) % 2;
+    const rowCount = Math.max(1, WORLDS.length);
+    const targetRow = (current.row + deltaRow + rowCount) % rowCount;
     const rowCards = this.cards.filter((c) => c.row === targetRow);
     if (rowCards.length === 0) return;
     const sameRowCards = this.cards.filter((c) => c.row === current.row);

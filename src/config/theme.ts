@@ -1,18 +1,19 @@
+import { ART, MUSIC } from '@/core/assets';
 import type { Theme, ThemeName } from '@/types';
 
 /**
- * Visual themes. A level picks one with `"theme": "blackforest"`.
- *
- * Colours are plain numbers so you can pass them straight to Phaser.
- * Each theme also drives parallax effects and matching terrain tile palettes.
+ * Visual themes combining crisp palette definitions with pixel-art sky
+ * backdrops and clean single-track stage music.
  */
 export const THEMES: Record<ThemeName, Theme> = {
   meadow: {
     sky: 0x7dc4e8,
-    hillFar: 0x9fd39a,
-    hillNear: 0x6fb56a,
+    hillFar: 0x6b9f74,
+    hillNear: 0x457d52,
     cloud: 0xf6fbff,
-    accent: 0x3f8f4a,
+    accent: 0x4fae56,
+    backdrop: ART.bgVillage,
+    music: MUSIC.village,
   },
   cave: {
     sky: 0x16192b,
@@ -20,14 +21,29 @@ export const THEMES: Record<ThemeName, Theme> = {
     hillNear: 0x343859,
     cloud: 0x464a70,
     accent: 0x8f7bd8,
+    backdrop: ART.bgForest,
+    music: MUSIC.bazaar,
     stars: true,
   },
   dusk: {
-    sky: 0x33224e,
-    hillFar: 0x52376b,
-    hillNear: 0x6f4375,
+    sky: 0x1e253d,
+    hillFar: 0x383354,
+    hillNear: 0x4d3a5e,
     cloud: 0xf0b8a8,
-    accent: 0xe38f5c,
+    accent: 0xe8b982,
+    backdrop: ART.bgRiver,
+    music: MUSIC.river,
+    stars: true,
+    fireflies: true,
+  },
+  river: {
+    sky: 0x102a38,
+    hillFar: 0x1a3e4d,
+    hillNear: 0x214f5c,
+    cloud: 0xe8b982,
+    accent: 0x5ce1e6,
+    backdrop: ART.bgRiver,
+    music: MUSIC.river,
     stars: true,
     fireflies: true,
   },
@@ -37,6 +53,8 @@ export const THEMES: Record<ThemeName, Theme> = {
     hillNear: 0x1b3834,
     cloud: 0x244743,
     accent: 0x4de8b4,
+    backdrop: ART.bgForest,
+    music: MUSIC.forest,
     stars: true,
     fireflies: true,
     forestSilhouettes: true,
@@ -47,6 +65,8 @@ export const THEMES: Record<ThemeName, Theme> = {
     hillNear: 0x1d2350,
     cloud: 0x2e3b7a,
     accent: 0x5ce1e6,
+    backdrop: ART.bgForest,
+    music: MUSIC.forest,
     stars: true,
     grid: true,
   },

@@ -3,6 +3,7 @@ import { generateAdaptiveHint, generateAiNpcDialogue, isAiConfigured } from '@/a
 import { DEPTH, GAME, SCENES } from '@/config/game';
 import { TUNING } from '@/config/physics';
 import { resolveTheme } from '@/config/theme';
+import { MUSIC } from '@/core/assets';
 import { audio } from '@/core/audio';
 import { createBackground } from '@/core/background';
 import { bus } from '@/core/EventBus';
@@ -96,6 +97,13 @@ export class GameScene extends Phaser.Scene {
 
     const theme = resolveTheme(def.theme);
     createBackground(this, theme, (def.map[0]?.length ?? 0) * GAME.TILE_SIZE);
+    audio.startMusic(theme.music ?? MUSIC.village);
+
+    const offFerryMissed = bus.on('ferry:missed', () => {
+      if (!this.finished && !this.dying) {
+        bus.emit('toast', { text: 'Ferry departed! Hold Down or S at the bank to signal its return.' });
+      }
+    });
 
     this.groups = {
       coins: this.physics.add.group({ allowGravity: false }),
@@ -141,6 +149,8 @@ export class GameScene extends Phaser.Scene {
     this.bindKeys();
 
     this.events.once('shutdown', () => {
+      offFerryMissed();
+      audio.stopSfx();
       this.scene.stop(SCENES.HUD);
       this.tuning?.destroy();
       this.tuning = undefined;
@@ -428,6 +438,7 @@ export class GameScene extends Phaser.Scene {
     if (this.dying || this.finished) return;
     this.dying = true;
 
+    audio.stopSfx();
     this.player.kill();
     const alive = gameState.loseLife();
     this.cameras.main.shake(140, 0.009);
@@ -502,7 +513,7 @@ export class GameScene extends Phaser.Scene {
       maxCombo: gameState.maxCombo,
       rank,
       isAiRoom: this.isAiRoom,
-      isCampaignFinale: outcome === 'complete' && this.levelDef.id === '2-2',
+      isCampaignFinale: outcome === 'complete' && this.levelDef.id === '3-3',
     };
 
     this.scene.stop(SCENES.HUD);
