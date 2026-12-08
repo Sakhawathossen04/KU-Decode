@@ -804,7 +804,7 @@ export function createGameTextures(scene: Phaser.Scene): void {
   makeCanvas(scene, TEX.tileOneway, 32, 32, (ctx) => drawOneway(ctx, TILE_PALETTES.meadow));
 
   // Generate cohesive themed tiles for all non-meadow themes.
-  (['cave', 'dusk', 'blackforest', 'vault'] as ThemeName[]).forEach((name) => {
+  (['cave', 'dusk', 'river', 'blackforest', 'vault'] as ThemeName[]).forEach((name) => {
     const palette = TILE_PALETTES[name];
     const keys = themeTileKeys(name);
     makeCanvas(scene, keys.dirt, 32, 32, (ctx) => drawDirt(ctx, palette));
