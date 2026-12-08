@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME } from '@/config/game';
 import { createEntity } from '@/core/Registry';
-import { TEX } from '@/core/textures';
+import { themeTileKeys } from '@/core/textures';
 import { levelHeight, levelWidth, kindForChar } from '@/data/legend';
 import { Spring } from '@/entities/Spring';
 import { Spikes } from '@/entities/Spikes';
@@ -11,15 +11,8 @@ import type { Goal } from '@/entities/Goal';
 import type { LevelDef, TileKind } from '@/types';
 
 /**
- * Turns a level definition into a playable world.
- *
- * Responsibilities:
- *  - draw tiles
- *  - build *merged* static bodies for solid and one-way runs
- *  - place objects through the entity registry
- *  - answer `isSolidAt()` for enemies and other systems
- *
- * It knows nothing about the player, HUD, or scoring.
+ * Turns a level definition into a playable world with theme-matched tiles,
+ * merged static collision bodies, and registry-driven objects.
  */
 export class LevelManager {
   readonly tileSize: number;
@@ -32,6 +25,7 @@ export class LevelManager {
   readonly oneways: Phaser.Physics.Arcade.StaticGroup;
 
   goal?: Goal;
+  crystalCount = 0;
 
   private solidGrid = new Set<string>();
   private spawned: Phaser.GameObjects.GameObject[] = [];
@@ -78,6 +72,8 @@ export class LevelManager {
   }
 
   private buildTiles(): void {
+    const tiles = themeTileKeys(this.def.theme);
+
     for (let y = 0; y < this.heightTiles; y++) {
       for (let x = 0; x < this.widthTiles; x++) {
         const kind = this.kindAt(x, y);
@@ -91,12 +87,12 @@ export class LevelManager {
             this.solidGrid.add(`${x},${y}`);
             const exposedTop = this.kindAt(x, y - 1) !== 'solid';
             this.scene.add
-              .image(px, py, exposedTop ? TEX.tileGrass : TEX.tileDirt)
+              .image(px, py, exposedTop ? tiles.top : tiles.dirt)
               .setDepth(DEPTH.tiles);
             break;
           }
           case 'oneway':
-            this.scene.add.image(px, py, TEX.tileOneway).setDepth(DEPTH.oneway);
+            this.scene.add.image(px, py, tiles.oneway).setDepth(DEPTH.oneway);
             break;
           case 'spike':
             this.spawned.push(new Spikes(this.scene, px, py));
@@ -109,10 +105,6 @@ export class LevelManager {
     }
   }
 
-  /**
-   * One body per contiguous run of tiles, not one per tile. Fewer bodies means
-   * fewer collision checks and no "catching" on seams between tiles.
-   */
   private buildBodies(): void {
     for (let y = 0; y < this.heightTiles; y++) {
       this.buildRunsInRow(y, 'solid', false);
@@ -134,7 +126,6 @@ export class LevelManager {
       this.scene.physics.add.existing(rect, true);
       const body = rect.body as Phaser.Physics.Arcade.StaticBody;
       if (oneWay) {
-        // Only the top face collides: jump up through it, stand on top.
         body.checkCollision.down = false;
         body.checkCollision.left = false;
         body.checkCollision.right = false;
@@ -153,7 +144,10 @@ export class LevelManager {
   }
 
   private spawnObjects(): void {
+    this.crystalCount = 0;
     for (const spec of this.def.objects ?? []) {
+      if (spec.type === 'crystal') this.crystalCount += 1;
+
       const world = {
         ...spec,
         x: tileCenter(spec.x, this.tileSize),

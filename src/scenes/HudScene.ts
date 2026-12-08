@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME, SCENES } from '@/config/game';
+import { audio } from '@/core/audio';
 import { bus } from '@/core/EventBus';
 import { TEX } from '@/core/textures';
 import { getLevel } from '@/levels/worlds';
@@ -7,16 +8,26 @@ import { gameState } from '@/systems/GameState';
 import { TouchControls } from '@/ui/TouchControls';
 
 /**
- * Heads-up display, running as a parallel scene above the game.
+ * Heads-up display running in parallel above GameScene.
  *
- * It listens to the event bus rather than reaching into GameScene. That keeps
- * the HUD replaceable: delete this file and the game still runs.
+ * Shows coins, crystals, score, speedrun timer, air-dash readiness, lives,
+ * mute status, pause button, dynamic boss health bar, and non-overlapping toasts.
  */
 export class HudScene extends Phaser.Scene {
   private coinsText!: Phaser.GameObjects.Text;
+  private crystalsText!: Phaser.GameObjects.Text;
   private scoreText!: Phaser.GameObjects.Text;
+  private timerText!: Phaser.GameObjects.Text;
+  private dashText!: Phaser.GameObjects.Text;
   private livesText!: Phaser.GameObjects.Text;
+  private muteText!: Phaser.GameObjects.Text;
+
+  private bossContainer!: Phaser.GameObjects.Container;
+  private bossLabel!: Phaser.GameObjects.Text;
+  private bossFill!: Phaser.GameObjects.Rectangle;
+
   private toast!: Phaser.GameObjects.Text;
+  private toastTimer?: Phaser.Time.TimerEvent;
   private touch?: TouchControls;
   private unsubscribers: Array<() => void> = [];
   private levelId = '';
@@ -30,37 +41,76 @@ export class HudScene extends Phaser.Scene {
     const level = getLevel(this.levelId);
 
     this.add
-      .rectangle(0, 0, GAME.WIDTH, 54, 0x0b1220, 0.5)
+      .rectangle(0, 0, GAME.WIDTH, 54, 0x09111a, 0.72)
       .setOrigin(0)
       .setScrollFactor(0)
       .setDepth(DEPTH.hud - 1);
 
-    this.add.image(30, 27, TEX.coin).setScrollFactor(0).setDepth(DEPTH.hud);
-
+    this.add.image(26, 27, TEX.coin).setScale(0.9).setScrollFactor(0).setDepth(DEPTH.hud);
     this.coinsText = this.add
-      .text(48, 27, '', { fontFamily: GAME.FONT, fontSize: '18px', color: '#ffe9a8' })
+      .text(42, 27, '', { fontFamily: GAME.FONT, fontSize: '17px', fontStyle: 'bold', color: '#ffe9a8' })
+      .setOrigin(0, 0.5)
+      .setDepth(DEPTH.hud);
+
+    this.add.image(102, 27, TEX.crystal).setScale(0.85).setScrollFactor(0).setDepth(DEPTH.hud);
+    this.crystalsText = this.add
+      .text(118, 27, '', { fontFamily: GAME.FONT, fontSize: '16px', fontStyle: 'bold', color: '#7ef2d0' })
       .setOrigin(0, 0.5)
       .setDepth(DEPTH.hud);
 
     this.scoreText = this.add
-      .text(136, 27, '', { fontFamily: GAME.MONO, fontSize: '14px', color: '#dbe7ff' })
+      .text(182, 27, '', { fontFamily: GAME.MONO, fontSize: '14px', color: '#dbe7ff' })
       .setOrigin(0, 0.5)
       .setDepth(DEPTH.hud);
 
     this.add
-      .text(GAME.WIDTH / 2, 16, level?.name ?? '', {
+      .text(GAME.WIDTH / 2, 10, level?.name ?? '', {
         fontFamily: GAME.FONT,
-        fontSize: '17px',
+        fontSize: '16px',
+        fontStyle: 'bold',
         color: '#ffffff',
       })
       .setOrigin(0.5, 0)
       .setDepth(DEPTH.hud)
       .setShadow(0, 2, '#00000088', 3);
 
-    this.livesText = this.add
-      .text(GAME.WIDTH - 62, 27, '', { fontFamily: GAME.FONT, fontSize: '20px', color: '#ff8ba5' })
+    this.timerText = this.add
+      .text(GAME.WIDTH / 2, 31, '00:00.0', {
+        fontFamily: GAME.MONO,
+        fontSize: '12px',
+        color: '#9fb4cc',
+      })
+      .setOrigin(0.5, 0)
+      .setDepth(DEPTH.hud);
+
+    this.dashText = this.add
+      .text(GAME.WIDTH - 190, 27, '⚡ DASH', {
+        fontFamily: GAME.MONO,
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#4de8b4',
+      })
       .setOrigin(1, 0.5)
       .setDepth(DEPTH.hud);
+
+    this.livesText = this.add
+      .text(GAME.WIDTH - 92, 27, '', { fontFamily: GAME.FONT, fontSize: '19px', color: '#ff8ba5' })
+      .setOrigin(1, 0.5)
+      .setDepth(DEPTH.hud);
+
+    this.muteText = this.add
+      .text(GAME.WIDTH - 58, 27, audio.isMuted ? '🔇' : '🔊', {
+        fontFamily: GAME.FONT,
+        fontSize: '16px',
+        color: '#ffffff',
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.hud)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => {
+        audio.unlock();
+        audio.toggleMute();
+      });
 
     this.add
       .text(GAME.WIDTH - 24, 27, '❚❚', {
@@ -73,31 +123,60 @@ export class HudScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.pauseGame());
 
+    // Boss Health Bar (hidden unless Vault Sentinel is active)
+    const bossBg = this.add.rectangle(0, 0, 280, 28, 0x09111a, 0.85).setStrokeStyle(1, 0x5ce1e6, 0.7);
+    const bossTrack = this.add.rectangle(0, 6, 240, 8, 0x1e293b, 1).setOrigin(0.5);
+    this.bossFill = this.add.rectangle(-120, 6, 240, 8, 0xff4d6d, 1).setOrigin(0, 0.5);
+    this.bossLabel = this.add
+      .text(0, -8, 'VAULT SENTINEL', {
+        fontFamily: GAME.MONO,
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#ffd166',
+      })
+      .setOrigin(0.5);
+
+    this.bossContainer = this.add
+      .container(GAME.WIDTH / 2, 72, [bossBg, bossTrack, this.bossFill, this.bossLabel])
+      .setScrollFactor(0)
+      .setDepth(DEPTH.hud)
+      .setVisible(false);
+
     this.toast = this.add
-      .text(GAME.WIDTH / 2, GAME.HEIGHT - 74, '', {
+      .text(GAME.WIDTH / 2, GAME.HEIGHT - 58, '', {
         fontFamily: GAME.FONT,
-        fontSize: '16px',
+        fontSize: '14px',
         color: '#ffffff',
-        backgroundColor: '#0b1220cc',
+        backgroundColor: '#09111add',
         padding: { x: 14, y: 8 },
         align: 'center',
-        wordWrap: { width: 620 },
+        wordWrap: { width: 640 },
       })
       .setOrigin(0.5)
       .setDepth(DEPTH.hud)
       .setAlpha(0);
 
     this.refreshStats();
+    if (gameState.activeBoss) {
+      this.refreshBoss({ active: true, ...gameState.activeBoss });
+    }
 
     this.unsubscribers.push(
       bus.on('coins:changed', () => this.refreshStats()),
+      bus.on('crystals:changed', () => this.refreshStats()),
       bus.on('score:changed', () => this.refreshStats()),
       bus.on('lives:changed', () => this.refreshStats()),
-      bus.on('toast', ({ text }) => this.showToast(text)),
+      bus.on('dash:changed', ({ ready }) => this.refreshDash(ready)),
+      bus.on('mute:changed', ({ muted }) => this.muteText.setText(muted ? '🔇' : '🔊')),
+      bus.on('boss:changed', (payload) => this.refreshBoss(payload)),
+      bus.on('toast', ({ text }) => {
+        if (text) this.showToast(text);
+        else this.hideToast();
+      }),
     );
 
     if (level?.hint) {
-      this.time.delayedCall(400, () => this.showToast(level.hint ?? ''));
+      this.time.delayedCall(350, () => this.showToast(level.hint ?? ''));
     }
 
     if (typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches) {
@@ -107,20 +186,48 @@ export class HudScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.unsubscribers.forEach((off) => off());
       this.unsubscribers = [];
+      this.toastTimer?.remove(false);
+      this.toastTimer = undefined;
       this.touch?.destroy();
       this.touch = undefined;
     });
   }
 
+  override update(): void {
+    if (!this.timerText) return;
+    const totalSec = gameState.levelElapsedMs / 1000;
+    const mins = Math.floor(totalSec / 60);
+    const secs = (totalSec % 60).toFixed(1).padStart(4, '0');
+    this.timerText.setText(`${String(mins).padStart(2, '0')}:${secs}`);
+  }
+
   private refreshStats(): void {
     this.coinsText.setText(`${gameState.coins}`);
+    this.crystalsText.setText(`${gameState.levelCrystals}/${gameState.totalLevelCrystals}`);
     this.scoreText.setText(`SCORE ${gameState.score}`);
     const filled = '♥'.repeat(gameState.lives);
     const empty = '♡'.repeat(Math.max(0, 3 - gameState.lives));
     this.livesText.setText(filled + empty);
   }
 
+  private refreshDash(ready: boolean): void {
+    if (!this.dashText) return;
+    this.dashText
+      .setText(ready ? '⚡ DASH' : '⚡ ...')
+      .setColor(ready ? '#4de8b4' : '#64748b');
+  }
+
+  private refreshBoss(payload: { active: boolean; name: string; hp: number; maxHp: number }): void {
+    if (!this.bossContainer) return;
+    this.bossContainer.setVisible(payload.active);
+    if (!payload.active) return;
+    this.bossLabel.setText(`${payload.name.toUpperCase()}  (${payload.hp}/${payload.maxHp})`);
+    const ratio = payload.maxHp > 0 ? Math.max(0, payload.hp / payload.maxHp) : 0;
+    this.bossFill.width = 240 * ratio;
+  }
+
   private showToast(text: string): void {
+    this.toastTimer?.remove(false);
     this.tweens.killTweensOf(this.toast);
     this.toast.setText(text).setAlpha(0);
 
@@ -129,11 +236,17 @@ export class HudScene extends Phaser.Scene {
       alpha: 1,
       duration: 180,
       onComplete: () => {
-        this.time.delayedCall(4200, () => {
-          this.tweens.add({ targets: this.toast, alpha: 0, duration: 400 });
+        this.toastTimer = this.time.delayedCall(3800, () => {
+          this.tweens.add({ targets: this.toast, alpha: 0, duration: 360 });
         });
       },
     });
+  }
+
+  private hideToast(): void {
+    this.toastTimer?.remove(false);
+    this.tweens.killTweensOf(this.toast);
+    this.toast.setAlpha(0);
   }
 
   private pauseGame(): void {

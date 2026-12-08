@@ -12,12 +12,8 @@ import { bus } from '@/core/EventBus';
 /**
  * Live physics tuning panel. Toggle with `~`.
  *
- * This is the single most useful tool in the starter: you can dial in the jump
- * while playing, then copy the final numbers into src/config/physics.ts.
- *
- *   [ / ]  choose a value
- *   - / =  decrease / increase
- *   0      reset everything
+ * Positioned cleanly below the 54px top HUD bar so it never overlaps score,
+ * level name, or lives indicators.
  */
 export class TuningPanel {
   private container: Phaser.GameObjects.Container;
@@ -26,20 +22,20 @@ export class TuningPanel {
   private open = false;
 
   constructor(private scene: Phaser.Scene) {
-    const width = 460;
-    const height = 410;
-    const x = GAME.WIDTH - width / 2 - 16;
-    const y = height / 2 + 16;
+    const width = 440;
+    const height = 436;
+    const x = GAME.WIDTH - width / 2 - 14;
+    const y = 62 + height / 2;
 
     const bg = scene.add
-      .rectangle(0, 0, width, height, 0x0b1220, 0.9)
-      .setStrokeStyle(2, 0x3a465a, 1);
+      .rectangle(0, 0, width, height, 0x0b1220, 0.94)
+      .setStrokeStyle(2, 0x4de8b4, 0.75);
 
     this.text = scene.add.text(-width / 2 + 16, -height / 2 + 12, '', {
       fontFamily: GAME.MONO,
       fontSize: '12px',
-      color: '#dbe7ff',
-      lineSpacing: 4,
+      color: '#e8f1ff',
+      lineSpacing: 3,
     });
 
     this.container = scene.add
@@ -82,7 +78,6 @@ export class TuningPanel {
       const meta = TUNING_META[key];
       const direction = event.code === 'Equal' ? 1 : -1;
       const next = Phaser.Math.Clamp(TUNING[key] + meta.step * direction, meta.min, meta.max);
-      // Round away floating point noise from fractional steps.
       TUNING[key] = meta.step < 1 ? Math.round(next * 100) / 100 : Math.round(next);
       saveTuningOverrides();
       bus.emit('tuning:changed', { key, value: TUNING[key] });

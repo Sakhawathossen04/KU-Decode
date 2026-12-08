@@ -1,21 +1,31 @@
 import Phaser from 'phaser';
 import { DEPTH } from '@/config/game';
 import { TEX } from '@/core/textures';
+import { gameState } from '@/systems/GameState';
 import type { GameScene } from '@/scenes/GameScene';
 
 /**
- * A collectible coin. Bobs gently, pops when collected.
- *
- * Coins live in `scene.groups.coins`, which the game scene overlaps against
- * the player. Add new collectibles the same way.
+ * A collectible coin. Bobs gently, pops when collected, and avoids re-spawning
+ * if already gathered before a checkpoint.
  */
 export class Coin extends Phaser.Physics.Arcade.Image {
   declare body: Phaser.Physics.Arcade.Body;
 
   collected = false;
+  bonusScore = 0;
+  readonly itemId: string;
 
   constructor(scene: GameScene, x: number, y: number) {
     super(scene, x, y, TEX.coin);
+    this.itemId = `coin:${Math.round(x)},${Math.round(y)}`;
+
+    if (gameState.isCollected(this.itemId)) {
+      this.collected = true;
+      this.setVisible(false);
+      this.setActive(false);
+      return;
+    }
+
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
@@ -27,7 +37,6 @@ export class Coin extends Phaser.Physics.Arcade.Image {
 
     scene.groups.coins.add(this);
 
-    // A tiny per-coin offset keeps a row of coins from bobbing in lockstep.
     scene.tweens.add({
       targets: this,
       y: y - 4,
@@ -42,6 +51,7 @@ export class Coin extends Phaser.Physics.Arcade.Image {
   collect(): boolean {
     if (this.collected) return false;
     this.collected = true;
+    gameState.markCollected(this.itemId);
     this.body.enable = false;
     this.scene.tweens.killTweensOf(this);
     this.scene.tweens.add({

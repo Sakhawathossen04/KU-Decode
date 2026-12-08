@@ -10,33 +10,40 @@ import { TUNING_KEY } from './game';
  * See docs/TUNING.md for what each knob does and how to tune it.
  */
 export const TUNING = {
-  // TODO(workshop): tune these with the `~` panel, then paste your values here
-  // (challenge 5).
   /** Downward acceleration, px/s². Arcade physics world gravity. */
   gravity: 1900,
   /** Terminal fall speed, px/s. */
   maxFall: 900,
 
   /** Horizontal acceleration while a direction is held, px/s². */
-  runAccel: 2400,
+  runAccel: 2600,
   /** Deceleration when no direction is held on the ground, px/s². */
-  runDecel: 3000,
+  runDecel: 3200,
   /** Acceleration while airborne, px/s². Lower = floatier control. */
-  airAccel: 1700,
+  airAccel: 1850,
   /** Top running speed, px/s. */
-  maxRun: 265,
+  maxRun: 270,
 
   /** Instant upward speed applied on jump, px/s. Height ≈ v² / (2·gravity). */
   jumpVelocity: 650,
+  /** Air jump strength ratio relative to jumpVelocity. */
+  doubleJumpRatio: 0.85,
   /** Multiply upward velocity by this when jump is released early. */
   jumpCut: 0.45,
   /** Grace period after leaving a ledge where a jump still works, ms. */
-  coyoteMs: 110,
+  coyoteMs: 120,
   /** How early a jump press is remembered before landing, ms. */
-  jumpBufferMs: 130,
+  jumpBufferMs: 140,
+
+  /** Horizontal speed during an air/ground dash, px/s. */
+  dashSpeed: 560,
+  /** Duration of a dash burst, ms. */
+  dashMs: 145,
+  /** Cooldown between consecutive dashes after landing/refill, ms. */
+  dashCooldownMs: 240,
 
   /** Upward speed after stomping an enemy, px/s. */
-  stompBounce: 430,
+  stompBounce: 450,
   /** Upward speed from a spring, px/s. */
   springVelocity: 1000,
 
@@ -74,9 +81,13 @@ export const TUNING_META: Record<TuningKey, TuningMeta> = {
     max: 1100,
     note: 'higher = taller jump',
   },
+  doubleJumpRatio: { label: 'double jump ratio', step: 0.05, min: 0.4, max: 1.2 },
   jumpCut: { label: 'jump cut', step: 0.05, min: 0.1, max: 1 },
   coyoteMs: { label: 'coyote time (ms)', step: 10, min: 0, max: 300 },
   jumpBufferMs: { label: 'jump buffer (ms)', step: 10, min: 0, max: 300 },
+  dashSpeed: { label: 'dash speed', step: 20, min: 250, max: 950 },
+  dashMs: { label: 'dash duration (ms)', step: 15, min: 60, max: 300 },
+  dashCooldownMs: { label: 'dash cooldown (ms)', step: 20, min: 0, max: 800 },
   stompBounce: { label: 'stomp bounce', step: 10, min: 0, max: 900 },
   springVelocity: { label: 'spring power', step: 20, min: 0, max: 1800 },
   invulnMs: { label: 'invuln time (ms)', step: 100, min: 0, max: 4000 },

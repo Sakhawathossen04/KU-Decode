@@ -49,22 +49,32 @@ export interface LevelDef {
   hint?: string;
 }
 
-export type ThemeName = 'meadow' | 'cave' | 'dusk';
+export type ThemeName = 'meadow' | 'cave' | 'dusk' | 'blackforest' | 'vault';
 
-/** Theme colours + which tile textures to draw. */
+/** Theme colours + atmospheric background hints. */
 export interface Theme {
   sky: number;
   hillFar: number;
   hillNear: number;
   cloud: number;
   accent: number;
+  stars?: boolean;
+  fireflies?: boolean;
+  forestSilhouettes?: boolean;
+  grid?: boolean;
 }
 
-/** Payloads for the global event bus. Add your own events here. */
+/** Payloads for the global event bus. */
 export interface GameEvents {
   'coins:changed': { coins: number };
+  'crystals:changed': { crystals: number; total: number };
   'lives:changed': { lives: number };
   'score:changed': { score: number };
+  'dash:changed': { ready: boolean };
+  'mute:changed': { muted: boolean };
+  'checkpoint:reached': { x: number; y: number };
+  'switch:toggled': { channel: string; active: boolean };
+  'boss:changed': { active: boolean; name: string; hp: number; maxHp: number };
   'level:started': {
     levelId: string;
     name: string;
@@ -72,6 +82,8 @@ export interface GameEvents {
     lives: number;
     coins: number;
     score: number;
+    crystals: number;
+    totalCrystals: number;
   };
   'level:complete': { levelId: string; coins: number; score: number; lives: number };
   'game:over': { levelId: string; coins: number; score: number };
@@ -84,6 +96,12 @@ export interface RunResult {
   outcome: 'complete' | 'gameover';
   levelId: string;
   coins: number;
+  levelCoins: number;
+  crystals: number;
+  totalCrystals: number;
   score: number;
   lives: number;
+  timeMs: number;
+  deaths: number;
+  isAiRoom?: boolean;
 }

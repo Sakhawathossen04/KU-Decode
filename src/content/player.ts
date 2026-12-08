@@ -1,23 +1,7 @@
+import { TUNING } from '@/config/physics';
 import { Player } from '@/entities/Player';
 import type { GameScene } from '@/scenes/GameScene';
 
-/**
- * ┌──────────────────────────────────────────────────────────────────┐
- * │  YOUR CHARACTER LIVES HERE                                       │
- * └──────────────────────────────────────────────────────────────────┘
- *
- * The hero sheet is 8 frames of 32×32 in this order:
- *
- *   0 idle | 1 2 3 4 run | 5 jump | 6 fall | 7 hurt
- *
- * To use your own art:
- *   1. draw/save a PNG with that exact layout (256×32)
- *   2. load it in PreloadScene:  this.load.spritesheet('my-hero', 'assets/hero.png', { frameWidth: 32, frameHeight: 32 })
- *   3. set `texture: 'my-hero'` below
- *
- * To change abilities, subclass Player and return it from `createPlayer`.
- * docs/EXTENDING.md walks through both.
- */
 export interface PlayerSpec {
   texture: string;
   body: { width: number; height: number; offsetX: number; offsetY: number };
@@ -32,7 +16,6 @@ export interface PlayerSpec {
 }
 
 export const PLAYER_SPEC: PlayerSpec = {
-  // TODO(workshop): change this to your own spritesheet key (challenge 4).
   texture: 'hero',
   body: { width: 16, height: 24, offsetX: 8, offsetY: 5 },
   anims: {
@@ -45,8 +28,25 @@ export const PLAYER_SPEC: PlayerSpec = {
   runFrameRate: 12,
 };
 
-/** Swap this for your own subclass to change how the hero moves. */
+/**
+ * Custom Decodify hero: pairs crisp ground control with a variable-strength
+ * mid-air double jump (`tryAirJump`) and dash-refill chaining.
+ */
+class ForestHero extends Player {
+  private airJumps = 1;
+
+  protected override onRefillAbilities(): void {
+    this.airJumps = 1;
+  }
+
+  protected override tryAirJump(): boolean {
+    if (this.airJumps <= 0) return false;
+    this.airJumps -= 1;
+    this.body.setVelocityY(-TUNING.jumpVelocity * TUNING.doubleJumpRatio);
+    return true;
+  }
+}
+
 export function createPlayer(scene: GameScene, x: number, y: number): Player {
-  // TODO(workshop): return your own Player subclass here (challenge 8).
-  return new Player(scene, x, y, PLAYER_SPEC);
+  return new ForestHero(scene, x, y, PLAYER_SPEC);
 }

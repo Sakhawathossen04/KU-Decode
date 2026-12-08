@@ -10,10 +10,12 @@ export interface StorageLike {
 export interface BestEntry {
   coins: number;
   score: number;
+  crystals?: number;
+  bestTimeMs?: number;
 }
 
 export interface SaveData {
-  version: 1;
+  version: 2;
   /** Level ids the player may enter. */
   unlocked: string[];
   /** Personal bests per level id. */
@@ -23,7 +25,7 @@ export interface SaveData {
 const DEFAULT_UNLOCKED = ['1-1'];
 
 function defaultSave(): SaveData {
-  return { version: 1, unlocked: [...DEFAULT_UNLOCKED], best: {} };
+  return { version: 2, unlocked: [...DEFAULT_UNLOCKED], best: {} };
 }
 
 function detectStorage(): StorageLike | null {
@@ -37,10 +39,8 @@ function detectStorage(): StorageLike | null {
 }
 
 /**
- * Progress persistence. Deliberately boring: one JSON blob, one version field.
- *
- * If you add fields later, bump `version` and extend `migrate()` so old saves
- * keep working instead of silently resetting a participant's progress.
+ * Progress persistence. Supports migrating v1 saves cleanly to v2 while
+ * discarding unrecognized save versions.
  */
 export class SaveManager {
   private data: SaveData;
@@ -54,16 +54,18 @@ export class SaveManager {
     try {
       const raw = this.storage.getItem(SAVE_KEY);
       if (!raw) return defaultSave();
-      return this.migrate(JSON.parse(raw) as Partial<SaveData>);
+      return this.migrate(JSON.parse(raw) as Partial<{ version: number; unlocked: string[]; best: Record<string, BestEntry> }>);
     } catch {
       return defaultSave();
     }
   }
 
-  private migrate(raw: Partial<SaveData>): SaveData {
-    if (raw.version !== 1) return defaultSave();
+  private migrate(
+    raw: Partial<{ version: number; unlocked: string[]; best: Record<string, BestEntry> }>,
+  ): SaveData {
+    if (raw.version !== 1 && raw.version !== 2) return defaultSave();
     return {
-      version: 1,
+      version: 2,
       unlocked:
         Array.isArray(raw.unlocked) && raw.unlocked.length > 0
           ? [...new Set([...DEFAULT_UNLOCKED, ...raw.unlocked])]
@@ -117,9 +119,23 @@ export class SaveManager {
 
   recordBest(levelId: string, entry: BestEntry): void {
     const previous = this.data.best[levelId];
+    const bestTimeMs =
+      entry.bestTimeMs && entry.bestTimeMs > 0
+        ? previous?.bestTimeMs && previous.bestTimeMs > 0
+          ? Math.min(previous.bestTimeMs, entry.bestTimeMs)
+          : entry.bestTimeMs
+        : previous?.bestTimeMs;
+
+    const crystals =
+      typeof entry.crystals === 'number' || typeof previous?.crystals === 'number'
+        ? Math.max(previous?.crystals ?? 0, entry.crystals ?? 0)
+        : undefined;
+
     this.data.best[levelId] = {
       coins: Math.max(previous?.coins ?? 0, entry.coins),
       score: Math.max(previous?.score ?? 0, entry.score),
+      ...(crystals !== undefined ? { crystals } : {}),
+      ...(bestTimeMs !== undefined ? { bestTimeMs } : {}),
     };
     this.persist();
   }

@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { GAME, SCENES } from '@/config/game';
+import { DEPTH, GAME, SCENES } from '@/config/game';
 import { loadTuningOverrides } from '@/config/physics';
 import { resolveTheme } from '@/config/theme';
 import { registerAnimations } from '@/core/animations';
+import { audio } from '@/core/audio';
 import { createBackground } from '@/core/background';
 import { createGameTextures } from '@/core/textures';
 import { PLAYER_SPEC } from '@/content/player';
@@ -10,9 +11,6 @@ import { save } from '@/systems/SaveManager';
 
 /**
  * Boot: build the generated art and restore tuning, then move on.
- * Nothing is drawn here — this scene exists so the rest of the game can assume
- * textures already exist. Animations are registered at the end of preload, so
- * custom spritesheets have loaded by then.
  */
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -22,16 +20,19 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     loadTuningOverrides();
     createGameTextures(this);
+    this.input.keyboard?.addCapture([
+      Phaser.Input.Keyboard.KeyCodes.SPACE,
+      Phaser.Input.Keyboard.KeyCodes.UP,
+      Phaser.Input.Keyboard.KeyCodes.DOWN,
+      Phaser.Input.Keyboard.KeyCodes.LEFT,
+      Phaser.Input.Keyboard.KeyCodes.RIGHT,
+    ]);
     this.scene.start(SCENES.PRELOAD);
   }
 }
 
 /**
- * Preload: the place to load external files.
- *
- * The starter has none, so this scene is instant. It is still here because
- * every workshop participant eventually adds a sprite, and this is where it
- * goes. See docs/CHARACTERS.md for the full draw → export → load walkthrough.
+ * Preload: external asset hook + animation registration.
  */
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -39,34 +40,10 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload(): void {
-    // Ready-made examples live in public/assets/demo-*.png. Uncomment to try
-    // them before drawing your own (see docs/CHARACTERS.md).
-    // this.load.spritesheet('demo-hero', 'assets/demo-hero.png', {
-    //   frameWidth: 32,
-    //   frameHeight: 32,
-    // });
-    // this.load.image('demo-npc', 'assets/demo-npc.png');
-    // this.load.spritesheet('demo-enemy', 'assets/demo-enemy.png', {
-    //   frameWidth: 32,
-    //   frameHeight: 32,
-    // });
-    //
-    // Your hero: an 8-frame strip, 32×32 per frame (256×32 total).
-    // this.load.spritesheet('my-hero', 'assets/hero.png', {
-    //   frameWidth: 32,
-    //   frameHeight: 32,
-    // });
-    //
-    // NPC or single sprite: a 32×32 PNG with a transparent background.
-    // this.load.image('npc-smith', 'assets/npc-smith.png');
-    //
-    // Then point `PLAYER_SPEC.texture` (src/content/player.ts) or the level
-    // object's `"texture"` at the new key.
+    // External assets in `public/assets/` can be preloaded here if desired.
   }
 
   create(): void {
-    // Animations are registered *after* preload, so a custom hero sheet is
-    // guaranteed to exist when the animation frames are resolved.
     registerAnimations(this, PLAYER_SPEC);
     this.scene.start(SCENES.TITLE);
   }
@@ -81,36 +58,44 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
-    const theme = resolveTheme('meadow');
+    this.resetArmed = false;
+    const theme = resolveTheme('blackforest');
     createBackground(this, theme, GAME.WIDTH);
 
     const centerX = GAME.WIDTH / 2;
 
     this.add
-      .text(centerX, 150, 'DECODIFY', {
+      .text(centerX, 138, 'DECODIFY', {
         fontFamily: GAME.FONT,
-        fontSize: '72px',
+        fontSize: '74px',
         fontStyle: 'bold',
         color: '#ffffff',
-        stroke: '#1b2430',
-        strokeThickness: 10,
+        stroke: '#091418',
+        strokeThickness: 11,
       })
       .setOrigin(0.5)
-      .setShadow(0, 6, '#00000055', 12);
+      .setDepth(DEPTH.overlay)
+      .setShadow(0, 6, '#00000088', 14);
 
     this.add
-      .text(centerX, 214, 'a platformer starter kit', {
+      .text(centerX, 206, 'Echoes of the BlackForest  ·  Team Cou_BlackForest', {
         fontFamily: GAME.FONT,
-        fontSize: '20px',
-        color: '#eaf3ff',
+        fontSize: '19px',
+        color: '#7ef2d0',
+        stroke: '#091418',
+        strokeThickness: 4,
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(DEPTH.overlay);
 
-    const hero = this.add.sprite(centerX, 300, PLAYER_SPEC.texture, 0).setScale(3);
+    const hero = this.add
+      .sprite(centerX, 286, PLAYER_SPEC.texture, 0)
+      .setScale(3.2)
+      .setDepth(DEPTH.overlay);
     hero.play('player-run');
     this.tweens.add({
       targets: hero,
-      y: 284,
+      y: 270,
       duration: 420,
       yoyo: true,
       repeat: -1,
@@ -118,42 +103,74 @@ export class TitleScene extends Phaser.Scene {
     });
 
     this.add
-      .text(centerX, 392, 'Press ENTER or tap to play', {
+      .rectangle(centerX, 376, 360, 44, 0x0b161a, 0.86)
+      .setStrokeStyle(2, 0x4de8b4, 0.85)
+      .setDepth(DEPTH.overlay - 1);
+
+    const prompt = this.add
+      .text(centerX, 376, 'Press ENTER or tap to play', {
         fontFamily: GAME.FONT,
-        fontSize: '24px',
+        fontSize: '22px',
+        fontStyle: 'bold',
         color: '#ffd166',
       })
       .setOrigin(0.5)
-      .setShadow(0, 3, '#00000066', 6);
+      .setDepth(DEPTH.overlay);
+
+    this.tweens.add({
+      targets: prompt,
+      alpha: 0.72,
+      duration: 750,
+      yoyo: true,
+      repeat: -1,
+    });
+
+    this.add
+      .rectangle(centerX, 444, 780, 30, 0x091117, 0.8)
+      .setStrokeStyle(1, 0xffffff, 0.14)
+      .setDepth(DEPTH.overlay - 1);
 
     this.add
       .text(
         centerX,
         444,
-        'A / D or ← →   move        SPACE   jump        ESC   pause        ~   tuning',
+        'A/D Move  ·  SPACE Jump/Double-Jump  ·  SHIFT/X Dash  ·  S Drop  ·  M Mute  ·  ~ Tuning',
         {
           fontFamily: GAME.MONO,
-          fontSize: '13px',
-          color: '#dbe7ff',
+          fontSize: '12px',
+          color: '#e2eeff',
         },
       )
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(DEPTH.overlay);
+
+    this.add
+      .rectangle(centerX, GAME.HEIGHT - 28, 430, 24, 0x091117, 0.72)
+      .setDepth(DEPTH.overlay - 1);
 
     this.footer = this.add
-      .text(centerX, GAME.HEIGHT - 28, 'Workshop build 0.1   ·   R resets saved progress', {
+      .text(centerX, GAME.HEIGHT - 28, 'DD-2026-5A2BF015  ·  R twice resets saved progress', {
         fontFamily: GAME.MONO,
         fontSize: '12px',
-        color: '#c9d6e8',
+        color: '#b8cde8',
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(DEPTH.overlay);
 
     this.input.keyboard?.on('keydown-ENTER', () => this.play());
     this.input.keyboard?.on('keydown-SPACE', () => this.play());
     this.input.once('pointerdown', () => this.play());
     this.input.keyboard?.on('keydown-R', () => this.resetProgress());
+    this.input.keyboard?.on('keydown-M', () => {
+      audio.unlock();
+      audio.toggleMute();
+    });
   }
 
   private play(): void {
+    audio.unlock();
+    audio.play('ui');
+    audio.startMusic();
     this.scene.start(SCENES.LEVEL_SELECT);
   }
 
@@ -162,14 +179,17 @@ export class TitleScene extends Phaser.Scene {
       this.resetArmed = true;
       this.footer.setText('Press R again to erase saved progress').setColor('#ffb4b4');
       this.time.delayedCall(2500, () => {
+        if (!this.scene.isActive()) return;
         this.resetArmed = false;
-        this.footer.setText('Workshop build 0.1   ·   R resets saved progress').setColor('#c9d6e8');
+        this.footer
+          .setText('DD-2026-5A2BF015  ·  R twice resets saved progress')
+          .setColor('#b8cde8');
       });
       return;
     }
 
     save.reset();
     this.resetArmed = false;
-    this.footer.setText('Progress erased.').setColor('#b7f0c8');
+    this.footer.setText('Progress erased.').setColor('#7ef2d0');
   }
 }

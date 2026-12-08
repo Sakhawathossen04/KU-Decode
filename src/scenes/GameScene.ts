@@ -1,17 +1,24 @@
 import Phaser from 'phaser';
+import { generateAdaptiveHint, generateAiNpcDialogue, isAiConfigured } from '@/ai/cipherGenerator';
 import { DEPTH, GAME, SCENES } from '@/config/game';
 import { TUNING } from '@/config/physics';
 import { resolveTheme } from '@/config/theme';
+import { audio } from '@/core/audio';
 import { createBackground } from '@/core/background';
 import { bus } from '@/core/EventBus';
 import { TEX } from '@/core/textures';
 import { createPlayer } from '@/content/player';
+import type { Checkpoint } from '@/entities/Checkpoint';
 import type { Coin } from '@/entities/Coin';
+import type { CrumblePlatform } from '@/entities/CrumblePlatform';
+import type { DashCrystal } from '@/entities/DashCrystal';
+import type { DataCrystal } from '@/entities/DataCrystal';
 import type { Enemy } from '@/entities/Enemy';
 import type { MovingPlatform } from '@/entities/MovingPlatform';
 import type { Npc } from '@/entities/Npc';
 import type { Player } from '@/entities/Player';
 import type { Spring } from '@/entities/Spring';
+import type { Switch } from '@/entities/SwitchGate';
 import { getLevel, nextLevel } from '@/levels/worlds';
 import { gameState } from '@/systems/GameState';
 import { input } from '@/systems/InputManager';
@@ -22,23 +29,27 @@ import type { LevelDef, RunResult } from '@/types';
 
 export interface WorldGroups {
   coins: Phaser.Physics.Arcade.Group;
+  crystals: Phaser.Physics.Arcade.Group;
   enemies: Phaser.Physics.Arcade.Group;
   npcs: Phaser.Physics.Arcade.StaticGroup;
   springs: Phaser.Physics.Arcade.StaticGroup;
   hazards: Phaser.Physics.Arcade.StaticGroup;
+  checkpoints: Phaser.Physics.Arcade.StaticGroup;
+  switches: Phaser.Physics.Arcade.StaticGroup;
+  gates: Phaser.Physics.Arcade.StaticGroup;
+  crumblePlatforms: Phaser.Physics.Arcade.StaticGroup;
+  refills: Phaser.Physics.Arcade.StaticGroup;
   platforms: Phaser.Physics.Arcade.Group;
 }
 
 interface GameSceneData {
   levelId?: string;
+  aiSource?: 'ai' | 'fallback';
 }
 
 /**
- * The level scene: builds the world, owns the player, and resolves every
- * interaction (collect, stomp, hurt, bounce, finish).
- *
- * Deliberately flat — you can read it top to bottom. Systems live in
- * `src/systems` so this file stays about *rules*, not plumbing.
+ * Main gameplay scene: builds the themed world, manages physics, collisions,
+ * checkpoints, hitstop juice, boss encounters, and non-blocking AI hooks.
  */
 export class GameScene extends Phaser.Scene {
   groups!: WorldGroups;
@@ -48,8 +59,9 @@ export class GameScene extends Phaser.Scene {
 
   private finished = false;
   private dying = false;
+  private hitstopUntil = 0;
+  private isAiRoom = false;
   private tuning?: TuningPanel;
-  /** Last-seen platform positions, so we can compute their per-frame motion. */
   private platformPrev = new Map<MovingPlatform, { x: number; y: number }>();
 
   constructor() {
@@ -67,34 +79,44 @@ export class GameScene extends Phaser.Scene {
     this.levelDef = def;
     this.finished = false;
     this.dying = false;
+    this.hitstopUntil = 0;
+    this.isAiRoom = Boolean(data.aiSource) || def.id.startsWith('ai-');
     this.platformPrev.clear();
-    gameState.startLevel(def.id);
+
+    gameState.startLevel(def.id, false);
     input.clearTransient();
 
     this.physics.world.gravity.y = TUNING.gravity;
+    this.physics.world.resume();
 
     const theme = resolveTheme(def.theme);
     createBackground(this, theme, (def.map[0]?.length ?? 0) * GAME.TILE_SIZE);
 
     this.groups = {
       coins: this.physics.add.group({ allowGravity: false }),
+      crystals: this.physics.add.group({ allowGravity: false }),
       enemies: this.physics.add.group(),
       npcs: this.physics.add.staticGroup(),
       springs: this.physics.add.staticGroup(),
       hazards: this.physics.add.staticGroup(),
+      checkpoints: this.physics.add.staticGroup(),
+      switches: this.physics.add.staticGroup(),
+      gates: this.physics.add.staticGroup(),
+      crumblePlatforms: this.physics.add.staticGroup(),
+      refills: this.physics.add.staticGroup(),
       platforms: this.physics.add.group({ allowGravity: false }),
     };
 
     this.level = new LevelManager(this, def);
     this.level.build();
+    gameState.setTotalCrystals(this.level.crystalCount);
 
-    const spawn = this.level.tileToWorld(def.playerStart.x, def.playerStart.y);
+    const spawn = gameState.checkpoint ?? this.level.tileToWorld(def.playerStart.x, def.playerStart.y);
     this.player = createPlayer(this, spawn.x, spawn.y);
 
     this.setupCamera();
     this.setupCollisions();
 
-    // HUD is a parallel scene so it never scrolls or fades with the camera.
     this.scene.launch(SCENES.HUD, { levelId: def.id });
     this.scene.bringToTop(SCENES.HUD);
 
@@ -105,8 +127,11 @@ export class GameScene extends Phaser.Scene {
       lives: gameState.lives,
       coins: gameState.coins,
       score: gameState.score,
+      crystals: gameState.levelCrystals,
+      totalCrystals: this.level.crystalCount,
     });
 
+    this.scheduleAiEnhancements(data.aiSource);
     this.bindKeys();
 
     this.events.once('shutdown', () => {
@@ -119,11 +144,18 @@ export class GameScene extends Phaser.Scene {
   override update(time: number, delta: number): void {
     if (!this.level || !this.player) return;
 
-    // Live-tunable gravity.
     this.physics.world.gravity.y = TUNING.gravity;
+
+    if (time < this.hitstopUntil) {
+      this.physics.world.pause();
+      return;
+    } else if (this.physics.world.isPaused && !this.scene.isPaused()) {
+      this.physics.world.resume();
+    }
 
     if (this.finished || this.dying) return;
 
+    gameState.addElapsed(delta);
     this.player.update(time, delta);
     this.carryRiders();
 
@@ -142,16 +174,57 @@ export class GameScene extends Phaser.Scene {
 
   private setupCollisions(): void {
     this.physics.add.collider(this.player, this.level.solids);
-    this.physics.add.collider(this.player, this.level.oneways);
+    this.physics.add.collider(
+      this.player,
+      this.level.oneways,
+      undefined,
+      () => !this.player.isDropThroughActive(this.time.now),
+    );
     this.physics.add.collider(this.player, this.groups.platforms);
+    this.physics.add.collider(this.player, this.groups.gates);
+    this.physics.add.collider(this.player, this.groups.crumblePlatforms, (_p, obj) => {
+      const plat = obj as CrumblePlatform;
+      if (this.player.body.blocked.down && this.player.body.bottom <= plat.body.top + 10) {
+        plat.triggerStep();
+      }
+    });
 
     this.physics.add.collider(this.groups.enemies, this.level.solids);
     this.physics.add.collider(this.groups.enemies, this.level.oneways);
     this.physics.add.collider(this.groups.enemies, this.groups.platforms);
+    this.physics.add.collider(this.groups.enemies, this.groups.gates);
+    this.physics.add.collider(this.groups.enemies, this.groups.crumblePlatforms);
     this.physics.add.collider(this.groups.enemies, this.groups.enemies);
 
     this.physics.add.overlap(this.player, this.groups.coins, (_p, object) => {
       this.handleCoin(object as Coin);
+    });
+
+    this.physics.add.overlap(this.player, this.groups.crystals, (_p, object) => {
+      this.handleCrystal(object as DataCrystal);
+    });
+
+    this.physics.add.overlap(this.player, this.groups.checkpoints, (_p, object) => {
+      const cp = object as Checkpoint;
+      if (cp.activate()) {
+        this.burst(cp.x, cp.y - 28, 0x4de8b4, 10);
+      }
+    });
+
+    this.physics.add.overlap(this.player, this.groups.switches, (_p, object) => {
+      const sw = object as Switch;
+      if (sw.press()) {
+        this.burst(sw.x, sw.y, 0x4de8b4, 8);
+      }
+    });
+
+    this.physics.add.overlap(this.player, this.groups.refills, (_p, object) => {
+      const orb = object as DashCrystal;
+      if (!orb.canTrigger()) return;
+      orb.trigger();
+      this.player.refillAbilities(true);
+      audio.play('doubleJump');
+      this.burst(orb.x, orb.y, 0x38bdf8, 8);
     });
 
     this.physics.add.overlap(this.player, this.groups.enemies, (_p, object) => {
@@ -180,8 +253,14 @@ export class GameScene extends Phaser.Scene {
   private bindKeys(): void {
     this.input.keyboard?.on('keydown-ESC', () => this.pauseGame());
     this.input.keyboard?.on('keydown-P', () => this.pauseGame());
+    this.input.keyboard?.on('keydown-M', () => {
+      audio.unlock();
+      audio.toggleMute();
+    });
     this.input.keyboard?.on('keydown-R', () => {
-      if (!this.finished) this.scene.restart({ levelId: this.levelDef.id });
+      if (this.finished || this.dying) return;
+      gameState.restartCurrentLevel();
+      this.scene.restart({ levelId: this.levelDef.id });
     });
     this.input.keyboard?.on('keydown-BACKTICK', () => {
       if (!this.tuning) this.tuning = new TuningPanel(this);
@@ -189,41 +268,126 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /* ------------------------------------------------------- AI enhancements */
+
+  private scheduleAiEnhancements(aiSource?: 'ai' | 'fallback'): void {
+    if (aiSource === 'ai') {
+      this.time.delayedCall(450, () => {
+        bus.emit('toast', { text: 'AI Cipher Room generated & validated!' });
+      });
+    } else if (aiSource === 'fallback') {
+      this.time.delayedCall(450, () => {
+        bus.emit('toast', { text: 'AI gateway offline — running deterministic Seeded Cipher Room!' });
+      });
+    }
+
+    if (!isAiConfigured()) {
+      if (gameState.levelDeaths >= 2 && !aiSource) {
+        void generateAdaptiveHint(
+          this.levelDef.name,
+          this.levelDef.theme,
+          gameState.levelDeaths,
+        ).then((tip) => {
+          if (!this.finished && this.scene.isActive()) {
+            bus.emit('toast', { text: tip });
+          }
+        });
+      }
+      return;
+    }
+
+    // Track E: Non-blocking dynamic NPC dialogue with safe authored fallback.
+    for (const child of this.groups.npcs.getChildren()) {
+      const npc = child as Npc;
+      void generateAiNpcDialogue(
+        npc.npcName,
+        this.levelDef.name,
+        this.levelDef.theme,
+        gameState.lives,
+        gameState.levelCrystals,
+      ).then((lines) => {
+        if (lines && npc.active && !this.finished) {
+          npc.setLines(lines);
+        }
+      });
+    }
+
+    // Track E: Adaptive hint after 2+ deaths on the same stage.
+    if (gameState.levelDeaths >= 2 && !aiSource) {
+      void generateAdaptiveHint(
+        this.levelDef.name,
+        this.levelDef.theme,
+        gameState.levelDeaths,
+      ).then((tip) => {
+        if (!this.finished && this.scene.isActive()) {
+          bus.emit('toast', { text: tip });
+        }
+      });
+    }
+  }
+
   /* ------------------------------------------------------- interaction */
 
   private handleCoin(coin: Coin): void {
     if (!coin.collect()) return;
-    gameState.addCoin();
+    gameState.addCoin(coin.bonusScore);
+    audio.play('coin');
     this.burst(coin.x, coin.y, 0xffd166, 6);
+  }
+
+  private handleCrystal(crystal: DataCrystal): void {
+    if (!crystal.collect()) return;
+    gameState.addCrystal();
+    audio.play('crystal');
+    this.burst(crystal.x, crystal.y, 0x4de8b4, 12);
+    bus.emit('toast', {
+      text: `Data Crystal ${gameState.levelCrystals}/${this.level.crystalCount} decrypted!`,
+    });
   }
 
   private handleEnemy(enemy: Enemy): void {
     if (!enemy.alive) return;
 
     const player = this.player;
-    const stomping = player.body.velocity.y > 40 && player.body.bottom <= enemy.body.top + 18;
+    const stomping = player.body.velocity.y > 35 && player.body.bottom <= enemy.body.top + 20;
 
     if (stomping) {
-      enemy.kill();
+      const outcome = enemy.onStomp(this.time.now);
+      if (outcome === 'shielded') {
+        player.bounce(TUNING.stompBounce * 0.75);
+        bus.emit('toast', { text: 'Shielded! Wait for its crimson shield to drop!' });
+        this.burst(enemy.x, enemy.y - 12, 0xff4d6d, 8);
+        return;
+      }
+
       player.bounce();
-      gameState.addScore(enemy.points);
-      this.burst(enemy.x, enemy.y, 0x9a6cff, 8);
-      this.cameras.main.shake(70, 0.0035);
+      if (outcome === 'killed') {
+        gameState.addScore(enemy.points);
+        audio.play('stomp');
+        this.burst(enemy.x, enemy.y, 0x9a6cff, 10);
+      } else {
+        gameState.addScore(120);
+        this.burst(enemy.x, enemy.y, 0x5ce1e6, 10);
+      }
+
+      this.hitstopUntil = this.time.now + 38;
+      this.cameras.main.shake(75, 0.004);
       return;
     }
 
     if (!player.hurt(enemy.x, this.time.now)) return;
-    this.burst(player.x, player.y, 0xff6b6b, 5);
+    this.hitstopUntil = this.time.now + 45;
+    this.burst(player.x, player.y, 0xff6b6b, 6);
+    this.cameras.main.shake(90, 0.006);
     if (!gameState.loseLife()) this.gameOver();
   }
 
   private handleSpring(spring: Spring): void {
     const player = this.player;
-    // Only launch when not already travelling upward: avoids re-triggering.
     if (player.body.velocity.y < -50 || !spring.canTrigger()) return;
     spring.trigger();
     player.springBounce();
-    this.burst(spring.x, spring.y - 8, 0xff8ba5, 6);
+    this.burst(spring.x, spring.y - 8, 0xff8ba5, 7);
   }
 
   /* ------------------------------------------------------------- state */
@@ -236,7 +400,7 @@ export class GameScene extends Phaser.Scene {
     const alive = gameState.loseLife();
     this.cameras.main.shake(140, 0.009);
 
-    this.time.delayedCall(780, () => {
+    this.time.delayedCall(760, () => {
       if (alive) this.scene.restart({ levelId: this.levelDef.id });
       else this.gameOver();
     });
@@ -244,6 +408,7 @@ export class GameScene extends Phaser.Scene {
 
   private gameOver(): void {
     if (this.finished) return;
+    audio.play('gameover');
     this.time.delayedCall(120, () => this.finishRun('gameover'));
   }
 
@@ -253,10 +418,13 @@ export class GameScene extends Phaser.Scene {
 
     this.player.body.setVelocity(0, 0);
     this.player.body.enable = false;
+    audio.play('complete');
 
     save.recordBest(this.levelDef.id, {
       coins: gameState.levelCoins,
       score: gameState.score,
+      crystals: gameState.levelCrystals,
+      bestTimeMs: Math.round(gameState.levelElapsedMs),
     });
 
     const next = nextLevel(this.levelDef.id);
@@ -269,7 +437,7 @@ export class GameScene extends Phaser.Scene {
       lives: gameState.lives,
     });
 
-    this.burst(this.player.x, this.player.y - 24, 0x7ef2d0, 18);
+    this.burst(this.player.x, this.player.y - 24, 0x4de8b4, 20);
     this.cameras.main.flash(180, 255, 255, 255);
 
     this.time.delayedCall(550, () => this.finishRun('complete'));
@@ -283,8 +451,14 @@ export class GameScene extends Phaser.Scene {
       outcome,
       levelId: this.levelDef.id,
       coins: gameState.coins,
+      levelCoins: gameState.levelCoins,
+      crystals: gameState.levelCrystals,
+      totalCrystals: this.level.crystalCount,
       score: gameState.score,
       lives: outcome === 'gameover' ? 0 : gameState.lives,
+      timeMs: Math.round(gameState.levelElapsedMs),
+      deaths: gameState.levelDeaths,
+      isAiRoom: this.isAiRoom,
     };
 
     this.scene.stop(SCENES.HUD);
@@ -299,14 +473,6 @@ export class GameScene extends Phaser.Scene {
 
   /* -------------------------------------------------------- platform ride */
 
-  /**
-   * Carry whoever stands on a moving platform by its per-frame motion.
-   *
-   * We cannot use `platform.body.deltaX()` here: Arcade resets its delta after
-   * the physics step, so by the time the scene's `update` runs it is always 0.
-   * Instead we remember where each platform was last frame and move the rider
-   * by the difference.
-   */
   private carryRiders(): void {
     const body = this.player.body;
     const seen = new Set<MovingPlatform>();
@@ -323,9 +489,10 @@ export class GameScene extends Phaser.Scene {
       this.platformPrev.set(platform, { x: platform.x, y: platform.y });
       if (dx === 0 && dy === 0) continue;
 
-      if (!body.blocked.down) continue;
-      if (Math.abs(body.bottom - platformBody.top) > 8) continue;
-      if (body.right <= platformBody.left || body.left >= platformBody.right) continue;
+      const withinX = body.right > platformBody.left && body.left < platformBody.right;
+      const nearTop = Math.abs(body.bottom - platformBody.top) <= 12;
+      const riding = body.blocked.down || (dy > 0 && body.velocity.y >= -10 && nearTop);
+      if (!withinX || !nearTop || !riding) continue;
 
       this.player.x += dx;
       this.player.y += dy;

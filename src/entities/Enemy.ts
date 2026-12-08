@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
 import { DEPTH } from '@/config/game';
 
+export type StompOutcome = 'killed' | 'damaged' | 'shielded';
+
 /**
  * Base class for anything the player can stomp.
  *
- * Subclasses implement `tick(time, delta)` and get physics, death handling and
- * a squashed "defeated" animation for free.
- *
- * Adding a new enemy is three small steps — see docs/CHALLENGES.md, challenge 2.
+ * Subclasses implement `tick(time, delta)` and optionally override `onStomp()`
+ * for multi-HP or shielded behaviors (such as the Vault Sentinel mini-boss).
  */
 export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body;
@@ -31,6 +31,12 @@ export abstract class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   protected abstract tick(time: number, delta: number): void;
+
+  /** Override in armored/boss enemies to absorb multiple stomps or block hits. */
+  onStomp(_time: number): StompOutcome {
+    this.kill();
+    return 'killed';
+  }
 
   /** Stomped: flatten, fade, then remove. */
   kill(): void {
